@@ -33,84 +33,140 @@
   @if (cargando()) {
     <p class="etiqueta animate-pulse">Cargando archivos…</p>
   } @else if (archivos().length === 0) {
-    <p class="py-6 text-center text-sm text-slate-600">Sin archivos para esta entidad.</p>
+    <p class="py-6 text-center text-sm text-slate-600">Sin archivos para este registro.</p>
   } @else {
-    <table class="tabla">
-      <thead>
-        <tr>
-          <th></th>
-          <th>Nombre</th>
-          <th>Descripción</th>
-          <th>Tipo</th>
-          <th>Tamaño</th>
-          <th>SHA-256</th>
-          <th>Fecha</th>
-          <th class="text-right">Acciones</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (a of archivos(); track a.idArchivo) {
+    <div class="overflow-x-auto">
+      <table class="tabla">
+        <thead>
           <tr>
-            <td class="w-12">
-              @if (puedePrevisualizar(a)) {
-                <button
-                  class="block cursor-zoom-in transition-transform hover:scale-110"
-                  type="button"
-                  title="Vista previa"
-                  (click)="previsualizar(a, visor)"
-                >
-                  <rw-archivo-miniatura [archivo]="a" />
-                </button>
-              } @else {
-                <rw-archivo-miniatura [archivo]="a" />
-              }
-            </td>
-            <td class="max-w-[220px] truncate" [title]="a.nombreOriginal">
-              {{ a.nombreOriginal }}
-            </td>
-            <td class="max-w-[200px] truncate text-xs text-slate-400" [title]="a.descripcion || ''">
-              {{ a.descripcion || '—' }}
-            </td>
-            <td>
-              <span class="chip-neon">{{ a.tipoArchivo }}</span>
-            </td>
-            <td class="font-mono text-xs">{{ formatoBytes(a.tamanoBytes) }}</td>
-            <td
-              class="max-w-[140px] truncate font-mono text-[10px] text-slate-500"
-              [title]="a.hashSha256"
-            >
-              {{ a.hashSha256 }}
-            </td>
-            <td class="font-mono text-xs">{{ a.fechaRegistro | date: 'dd/MM/yy HH:mm' }}</td>
-            <td class="text-right">
-              @if (puedePrevisualizar(a)) {
-                <button
-                  class="btn-secundario btn-mini"
-                  type="button"
-                  (click)="previsualizar(a, visor)"
-                >
-                  <rw-icono nombre="revisar" [tamano]="14" />
-                  Vista previa
-                </button>
-              }
-              <button class="btn-secundario btn-mini ml-2" type="button" (click)="descargar(a)">
-                <rw-icono nombre="descargar" [tamano]="14" />
-                Descargar
-              </button>
-              <button
-                *rwPermiso="'archivos:administrar'"
-                class="btn-peligro btn-mini ml-2"
-                type="button"
-                (click)="desactivar(a)"
-              >
-                <rw-icono nombre="eliminar" [tamano]="14" />
-                Desactivar
-              </button>
-            </td>
+            <th></th>
+            <th>Nombre</th>
+            <th>Descripción</th>
+            <th>Tipo</th>
+            <th>Tamaño</th>
+            <th>SHA-256</th>
+            <th>Fecha</th>
+            <th class="text-right">Acciones</th>
           </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @for (a of archivos(); track a.idArchivo) {
+            <tr>
+              <td class="w-12">
+                @if (puedePrevisualizar(a)) {
+                  <button
+                    class="block cursor-zoom-in transition-transform hover:scale-110"
+                    type="button"
+                    title="Vista previa"
+                    (click)="previsualizar(a, visor)"
+                  >
+                    <rw-archivo-miniatura [archivo]="a" />
+                  </button>
+                } @else {
+                  <rw-archivo-miniatura [archivo]="a" />
+                }
+              </td>
+              <td>
+                <span class="celda-texto max-w-[220px]" [title]="a.nombreOriginal">
+                  {{ a.nombreOriginal }}
+                </span>
+              </td>
+              <td class="text-xs text-slate-400">
+                @if (editandoId() === a.idArchivo) {
+                  <div class="flex items-center gap-1">
+                    <input
+                      class="campo min-w-[160px] text-xs"
+                      type="text"
+                      maxlength="500"
+                      [attr.aria-label]="'Descripción de ' + a.nombreOriginal"
+                      [(ngModel)]="descripcionEdicion"
+                      [disabled]="guardandoDescripcion()"
+                      (keydown.enter)="$event.preventDefault(); guardarDescripcion(a)"
+                      (keydown.escape)="cancelarEdicion()"
+                    />
+                    <button
+                      class="btn-secundario btn-mini"
+                      type="button"
+                      title="Guardar descripción"
+                      [disabled]="guardandoDescripcion()"
+                      (click)="guardarDescripcion(a)"
+                    >
+                      <rw-icono
+                        [nombre]="guardandoDescripcion() ? 'cargando' : 'guardar'"
+                        [tamano]="14"
+                      />
+                    </button>
+                    <button
+                      class="btn-secundario btn-mini"
+                      type="button"
+                      title="Cancelar edición"
+                      [disabled]="guardandoDescripcion()"
+                      (click)="cancelarEdicion()"
+                    >
+                      <rw-icono nombre="cerrar" [tamano]="14" />
+                    </button>
+                  </div>
+                } @else {
+                  <span class="celda-texto max-w-[200px]" [title]="a.descripcion || ''">
+                    {{ a.descripcion || '—' }}
+                  </span>
+                }
+              </td>
+              <td>
+                <span class="chip-neon">{{ a.tipoArchivo }}</span>
+              </td>
+              <td class="font-mono text-xs whitespace-nowrap">{{ formatoBytes(a.tamanoBytes) }}</td>
+              <td class="font-mono text-[10px] text-slate-500">
+                <span class="celda-texto max-w-[140px]" [title]="a.hashSha256">
+                  {{ a.hashSha256 }}
+                </span>
+              </td>
+              <td class="font-mono text-xs whitespace-nowrap">
+                {{ a.fechaRegistro | date: 'dd/MM/yy HH:mm' }}
+              </td>
+              <td class="celda-acciones text-right">
+                <div class="celda-acciones-grupo">
+                  @if (puedePrevisualizar(a)) {
+                    <button
+                      class="btn-secundario btn-mini"
+                      type="button"
+                      (click)="previsualizar(a, visor)"
+                    >
+                      <rw-icono nombre="revisar" [tamano]="14" />
+                      Vista previa
+                    </button>
+                  }
+                  <button
+                    *rwPermiso="'archivos:crear'"
+                    class="btn-secundario btn-mini"
+                    type="button"
+                    title="Editar la descripción del archivo"
+                    [disabled]="editandoId() === a.idArchivo"
+                    (click)="editarDescripcion(a)"
+                  >
+                    <rw-icono nombre="editar" [tamano]="14" />
+                    Descripción
+                  </button>
+                  <button class="btn-secundario btn-mini" type="button" (click)="descargar(a)">
+                    <rw-icono nombre="descargar" [tamano]="14" />
+                    Descargar
+                  </button>
+                  <button
+                    *rwPermiso="'archivos:administrar'"
+                    class="btn-peligro btn-mini"
+                    type="button"
+                    (click)="desactivar(a)"
+                  >
+                    <rw-icono nombre="eliminar" [tamano]="14" />
+                    Desactivar
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
   }
   <rw-vista-previa #visor />
 </div>
