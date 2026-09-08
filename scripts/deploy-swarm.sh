@@ -26,6 +26,25 @@ fi
 # stack deploy sustituye variables desde el entorno del shell, no lee .env.
 set -a; source .env; set +a
 
+# ---- 1b. Token público de Mapbox ------------------------------------
+# El frontend lee el token de public/mapbox-config.js, un archivo fuera de Git
+# que se hornea en la imagen. Se regenera en cada despliegue desde .env para
+# que la fuente de verdad sea una sola (equivale a `pnpm mapbox:configure`,
+# pero sin exigir Node en el servidor).
+MAPBOX_CONFIG=apps/reclusorio-web/public/mapbox-config.js
+if [[ "${MAPBOX_ACCESS_TOKEN:-}" == pk.* ]]; then
+  printf 'window.__RECLUSORIO_CONFIG__ = {"mapboxAccessToken":"%s"};\n' \
+    "$MAPBOX_ACCESS_TOKEN" > "$MAPBOX_CONFIG"
+  # 644: nginx corre como usuario `nginx` y debe poder LEER el archivo dentro
+  # de la imagen (un 600 de root le devuelve 403). El token es público (pk.*).
+  chmod 644 "$MAPBOX_CONFIG"
+  echo "🗺️  Token de Mapbox escrito en $MAPBOX_CONFIG"
+elif [[ -s "$MAPBOX_CONFIG" ]]; then
+  echo "⚠️  MAPBOX_ACCESS_TOKEN no está en .env; se reutiliza el $MAPBOX_CONFIG existente."
+else
+  echo "⚠️  Sin MAPBOX_ACCESS_TOKEN (pk.*) en .env: los mapas mostrarán un aviso."
+fi
+
 # ---- 2. Imágenes -----------------------------------------------------
 # Se etiquetan con el SHA de git: si el tag no cambia, Swarm considera el
 # servicio "sin cambios" y NO reinicia los contenedores con la imagen nueva.

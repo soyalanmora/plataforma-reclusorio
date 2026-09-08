@@ -87,6 +87,11 @@ que **cambies los secretos** (`JWT_SECRET`, `POSTGRES_PASSWORD`,
 `RABBITMQ_PASSWORD`, `S3_ACCESS_KEY/SECRET_KEY`); la segunda construye las
 imágenes (5 servicios + frontend) y despliega el stack `reclusorio`.
 
+Los mapas necesitan `MAPBOX_ACCESS_TOKEN=pk.*` en `.env`: el script genera con
+él `apps/reclusorio-web/public/mapbox-config.js` (fuera de Git) antes de
+construir la imagen del frontend. Sin token la app funciona, pero los paneles
+de mapa muestran un aviso en lugar de dibujarse.
+
 Qué queda corriendo:
 
 - **`reclusorio-web`** (nginx) — ÚNICO servicio expuesto (80→443). Sirve la

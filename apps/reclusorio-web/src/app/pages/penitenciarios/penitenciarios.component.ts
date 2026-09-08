@@ -12,10 +12,20 @@ import {
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import mapboxgl from 'mapbox-gl';
+// Entrada ESM: sus workers son módulos reales cargados con
+// `new Worker(new URL('worker.js', import.meta.url))`. La entrada por
+// defecto ('mapbox-gl', UMD) arma el worker serializando funciones con
+// toString(), y el bundler deja dentro referencias a sus helpers
+// (__spreadValues...) que viven en otro chunk: en el worker no existen y
+// el mapa muere con "U is not defined".
+import * as mapboxgl from 'mapbox-gl/esm';
 import { ApiService } from '../../core/api.service';
 import { CatalogosService } from '../../core/catalogos.service';
-import { obtenerTokenMapbox } from '../../core/mapbox-config';
+import {
+  describirFalloMapa,
+  obtenerTokenMapbox,
+  prepararWorkerMapbox,
+} from '../../core/mapbox-config';
 import { Paginado, ValorCatalogo } from '../../core/models';
 import { mensajeDe } from '../../core/problem';
 import { IconoComponent } from '../../shared/icono.component';
@@ -160,6 +170,7 @@ export class PenitenciariosComponent implements AfterViewInit, OnDestroy {
   });
 
   private mapa?: mapboxgl.Map;
+  private mapaCargado = false;
   private resizeObserver?: ResizeObserver;
   private temporizadorIntro?: number;
   private readonly marcadores = new Map<string, mapboxgl.Marker>();
@@ -173,26 +184,41 @@ export class PenitenciariosComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    this.mapa = new mapboxgl.Map({
-      accessToken: this.tokenMapbox,
-      container: this.contenedor().nativeElement,
-      style: 'mapbox://styles/mapbox/standard',
-      config: {
-        basemap: {
-          theme: 'monochrome',
-          lightPreset: 'night',
-          showPointOfInterestLabels: false,
-          showTransitLabels: false,
-          show3dObjects: true,
+    prepararWorkerMapbox();
+
+    try {
+      this.mapa = new mapboxgl.Map({
+        accessToken: this.tokenMapbox,
+        container: this.contenedor().nativeElement,
+        style: 'mapbox://styles/mapbox/standard',
+        config: {
+          basemap: {
+            theme: 'monochrome',
+            lightPreset: 'night',
+            showPointOfInterestLabels: false,
+            showTransitLabels: false,
+            show3dObjects: true,
+          },
         },
-      },
-      projection: 'globe',
-      center: [-103.35, 21.2],
-      zoom: 1.15,
-      pitch: 0,
-      bearing: -18,
-      antialias: true,
-      attributionControl: false,
+        projection: 'globe',
+        center: [-103.35, 21.2],
+        zoom: 1.15,
+        pitch: 0,
+        bearing: -18,
+        antialias: true,
+        attributionControl: false,
+      });
+    } catch (error) {
+      // Sin WebGL el constructor lanza: hay que decirlo, no dejar el globo negro.
+      this.error.set(describirFalloMapa(error));
+      void this.cargar();
+      return;
+    }
+
+    // Un token rechazado o un estilo inalcanzable no lanzan: avisan por evento.
+    this.mapa.on('error', (evento: { error?: unknown }) => {
+      if (this.mapaCargado) return;
+      this.zone.run(() => this.error.set(describirFalloMapa(evento.error)));
     });
     this.mapa.addControl(
       new mapboxgl.NavigationControl({ showCompass: true, visualizePitch: true }),
@@ -202,6 +228,7 @@ export class PenitenciariosComponent implements AfterViewInit, OnDestroy {
     this.mapa.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
     this.bloquearInteraccionMapa();
     this.mapa.once('load', () => {
+      this.mapaCargado = true;
       this.prepararEscenaJalisco();
       this.temporizadorIntro = window.setTimeout(() => this.volarAJalisco(), 650);
     });

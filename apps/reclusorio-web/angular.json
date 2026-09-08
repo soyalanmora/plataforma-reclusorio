@@ -48,10 +48,16 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "*.js",
+                "input": "node_modules/mapbox-gl/dist/esm",
+                "output": "mapbox-gl"
               }
             ],
-            "styles": ["src/styles.css"],
-            "allowedCommonJsDependencies": ["mapbox-gl"]
+            "styles": [
+              "src/styles.css"
+            ]
           },
           "configurations": {
             "production": {

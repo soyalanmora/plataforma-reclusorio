@@ -12,9 +12,16 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import mapboxgl, { MapMouseEvent } from 'mapbox-gl';
+// Entrada ESM a propósito (worker como módulo real): ver la nota en
+// penitenciarios.component.ts.
+import * as mapboxgl from 'mapbox-gl/esm';
+import type { MapMouseEvent } from 'mapbox-gl/esm';
 import { IconoComponent } from './icono.component';
-import { obtenerTokenMapbox } from '../core/mapbox-config';
+import {
+  describirFalloMapa,
+  obtenerTokenMapbox,
+  prepararWorkerMapbox,
+} from '../core/mapbox-config';
 
 /** Domicilio desarmado por el geocodificador + coordenadas del marcador. */
 export interface DomicilioGeocodificado {
@@ -135,6 +142,7 @@ export class MapaDomicilioComponent implements AfterViewInit, OnDestroy {
   readonly errorMapa = signal<string | null>(null);
 
   private mapa?: mapboxgl.Map;
+  private mapaCargado = false;
   private marcador?: mapboxgl.Marker;
   private resizeObserver?: ResizeObserver;
   private temporizadorBusqueda?: ReturnType<typeof setTimeout>;
@@ -147,29 +155,45 @@ export class MapaDomicilioComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
+    prepararWorkerMapbox();
+
     const coordenadas = this.coordenadasIniciales();
     const conMarcador = coordenadas !== null;
     const inicial = coordenadas ?? CENTRO_JALISCO;
 
-    this.mapa = new mapboxgl.Map({
-      accessToken: this.token,
-      container: this.contenedor().nativeElement,
-      style: 'mapbox://styles/mapbox/standard',
-      config: {
-        basemap: {
-          theme: 'monochrome',
-          lightPreset: 'night',
-          showPointOfInterestLabels: false,
-          showTransitLabels: false,
-          show3dObjects: true,
+    try {
+      this.mapa = new mapboxgl.Map({
+        accessToken: this.token,
+        container: this.contenedor().nativeElement,
+        style: 'mapbox://styles/mapbox/standard',
+        config: {
+          basemap: {
+            theme: 'monochrome',
+            lightPreset: 'night',
+            showPointOfInterestLabels: false,
+            showTransitLabels: false,
+            show3dObjects: true,
+          },
         },
-      },
-      center: inicial,
-      zoom: conMarcador ? 16 : ZOOM_JALISCO,
-      pitch: conMarcador ? 48 : 20,
-      bearing: conMarcador ? -12 : 0,
-      antialias: true,
-      attributionControl: false,
+        center: inicial,
+        zoom: conMarcador ? 16 : ZOOM_JALISCO,
+        pitch: conMarcador ? 48 : 20,
+        bearing: conMarcador ? -12 : 0,
+        antialias: true,
+        attributionControl: false,
+      });
+    } catch (error) {
+      // Sin WebGL el constructor lanza: hay que decirlo, no dejar el panel negro.
+      this.errorMapa.set(describirFalloMapa(error));
+      return;
+    }
+
+    // Un token rechazado o un estilo inalcanzable no lanzan: avisan por evento.
+    // Solo interesa antes del primer 'load' (después son fallos de tile sueltos).
+    this.mapa.once('load', () => (this.mapaCargado = true));
+    this.mapa.on('error', (evento: { error?: unknown }) => {
+      if (this.mapaCargado) return;
+      this.zone.run(() => this.errorMapa.set(describirFalloMapa(evento.error)));
     });
 
     this.mapa.addControl(

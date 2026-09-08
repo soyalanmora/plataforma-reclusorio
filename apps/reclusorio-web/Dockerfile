@@ -8,8 +8,11 @@
 #   /api        → gateway-service:3000
 #   /socket.io  → realtime-service:3009 (WebSocket)
 #   resto       → estáticos Angular con fallback a index.html
-# Si no se monta un certificado, genera uno autofirmado al arrancar
-# (ver nginx/40-cert-autofirmado.sh).
+# TLS: certificado real de Let's Encrypt para la IP pública, emitido y
+# renovado por el servicio `certbot` del stack (perfil 'shortlived', 160 h).
+# Al arrancar sin certificado genera uno autofirmado como puente
+# (ver nginx/40-cert-autofirmado.sh) y lo sustituye en caliente
+# (ver nginx/41-recarga-cert.sh).
 # =====================================================================
 ARG NODE_IMAGE=node:22-bookworm-slim
 
@@ -34,8 +37,18 @@ RUN apk add --no-cache openssl
 
 COPY apps/reclusorio-web/nginx/default.conf /etc/nginx/conf.d/default.conf
 # El entrypoint oficial de nginx ejecuta los scripts de /docker-entrypoint.d.
+#   40 → certificado de arranque autofirmado (puente hasta el real)
+#   41 → recarga en caliente cuando certbot renueva (cada ~2 días)
 COPY --chmod=755 apps/reclusorio-web/nginx/40-cert-autofirmado.sh /docker-entrypoint.d/
+COPY --chmod=755 apps/reclusorio-web/nginx/41-recarga-cert.sh /docker-entrypoint.d/
+
+# Webroot del reto ACME http-01 (se monta como volumen compartido con certbot).
+RUN mkdir -p /var/www/certbot
 
 COPY --from=build /workspace/apps/reclusorio-web/dist/reclusorio-web/browser/ /usr/share/nginx/html/
+# Los workers de nginx corren como usuario `nginx`: cualquier archivo que
+# llegue sin permiso de lectura para "otros" (p. ej. mapbox-config.js, que
+# el despliegue genera fuera de Git) se sirve como 403 en vez de 200.
+RUN chmod -R a+rX /usr/share/nginx/html
 
 EXPOSE 80 443

@@ -251,6 +251,10 @@ services:
       - '443:443'
     volumes:
       - web_certs:/etc/nginx/certs
+      # Webroot compartido con certbot: nginx SIRVE el token del reto http-01
+      # que certbot ESCRIBE. El puerto 80 ya no redirige a ciegas (ver
+      # nginx/default.conf), justamente para dejar pasar esa ruta.
+      - certbot_webroot:/var/www/certbot
     healthcheck:
       test: ['CMD', 'sh', '-c', 'wget -q --no-check-certificate -O /dev/null https://127.0.0.1/ || exit 1']
       interval: 20s
@@ -260,9 +264,39 @@ services:
     networks: [icms]
     deploy: *deploy-default
 
+  # ------------------------ certificados TLS --------------------------
+  # Emite y renueva el certificado real de Let's Encrypt para la IP pública.
+  # No publica ningún puerto: usa el 80 que ya expone reclusorio-web a través
+  # del webroot compartido. Perfil 'shortlived' (160 h) porque es obligatorio
+  # para certificados de IP; de ahí el bucle de renovación cada 6 h.
+  certbot:
+    image: certbot/certbot:latest
+    entrypoint: ['/bin/sh', '/scripts/renovar-certs.sh']
+    environment:
+      ACME_IP: ${ACME_IP:?define ACME_IP con la IP publica del servidor}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_STAGING: ${ACME_STAGING:-0}
+      ACME_RENEW_INTERVAL: ${ACME_RENEW_INTERVAL:-21600}
+    configs:
+      - source: certbot-renovar
+        target: /scripts/renovar-certs.sh
+        mode: 0755
+    volumes:
+      - letsencrypt_data:/etc/letsencrypt   # cuenta ACME + linaje del cert
+      - certbot_webroot:/var/www/certbot    # tokens del reto (lee nginx)
+      - web_certs:/certs-nginx              # destino final (lee nginx)
+    networks: [icms]
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 30s
+
 configs:
   pg-init-databases:
     file: ./infra/postgres/initdb/01-create-databases.sql
+  certbot-renovar:
+    file: ./infra/certbot/renovar-certs.sh
 
 networks:
   icms:
@@ -275,3 +309,5 @@ volumes:
   rabbitmq_data:
   minio_data:
   web_certs:
+  certbot_webroot:
+  letsencrypt_data:
