@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -13,6 +21,7 @@ import { nombreCompleto } from '../personas/personas-list.component';
 import { Elemento, IncidenciaDetalle, Paginado, Persona, ValorCatalogo } from '../../core/models';
 import { mensajeDe } from '../../core/problem';
 import { IconoComponent } from '../../shared/icono.component';
+import { compararEtiquetas } from '../../shared/select-buscable.component';
 
 /** Detalle de incidencia con TODAS sus asociaciones (RF-INC-003..009). */
 @Component({
@@ -44,6 +53,10 @@ export class IncidenciaDetailComponent {
   readonly elementosAsociados = signal<{ elemento: Elemento; primerRespondiente: boolean }[]>([]);
   readonly candidatasPersonas = signal<Persona[]>([]);
   readonly autoridades = signal<ValorCatalogo[]>([]);
+  /** Mismo catálogo en orden A-Z, que es como lo ofrece el <select>. */
+  readonly autoridadesOrdenadas = computed(() =>
+    [...this.autoridades()].sort((a, b) => compararEtiquetas(a.nombre, b.nombre)),
+  );
 
   textoPersona = '';
   autoridadSeleccionada = '';

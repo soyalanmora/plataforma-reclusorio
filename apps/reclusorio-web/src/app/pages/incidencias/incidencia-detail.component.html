@@ -127,7 +127,7 @@
           <div *rwPermiso="'incidencias:asociar'" class="flex gap-2">
             <select class="campo" name="autoridadNueva" [(ngModel)]="autoridadSeleccionada">
               <option class="sin-mayusculas" value="" disabled>Selecciona autoridad…</option>
-              @for (a of autoridades(); track a.id) {
+              @for (a of autoridadesOrdenadas(); track a.id) {
                 <option [value]="a.id">{{ a.nombre }}</option>
               }
             </select>

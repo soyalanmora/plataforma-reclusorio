@@ -28,6 +28,74 @@ export function aOpciones(valores: Array<{ id: string; nombre: string }>): Opcio
 }
 
 /**
+ * Ordinales en español → su valor. Sin ellos "CUARTO DE EJECUCION" quedaría
+ * antes de "PRIMERO DE EJECUCION" por ser alfabético (catálogo juez_juzgados).
+ * Las claves van normalizadas: minúsculas y sin acentos.
+ */
+const ORDINALES = new Map<string, number>([
+  ['primer', 1],
+  ['primero', 1],
+  ['primera', 1],
+  ['segundo', 2],
+  ['segunda', 2],
+  ['tercer', 3],
+  ['tercero', 3],
+  ['tercera', 3],
+  ['cuarto', 4],
+  ['cuarta', 4],
+  ['quinto', 5],
+  ['quinta', 5],
+  ['sexto', 6],
+  ['sexta', 6],
+  ['septimo', 7],
+  ['septima', 7],
+  ['octavo', 8],
+  ['octava', 8],
+  ['noveno', 9],
+  ['novena', 9],
+  ['decimo', 10],
+  ['decima', 10],
+  ['undecimo', 11],
+  ['undecima', 11],
+  ['decimoprimero', 11],
+  ['decimoprimera', 11],
+  ['duodecimo', 12],
+  ['duodecima', 12],
+  ['decimosegundo', 12],
+  ['decimosegunda', 12],
+]);
+
+/**
+ * Clave de orden de una etiqueta: [grupo, número, texto]. El grupo mantiene
+ * juntos los tres tipos de valor que conviven en un mismo catálogo, en vez de
+ * intercalarlos:
+ *   0 → puramente numéricas ("1", "2" … "21"), de menor a mayor
+ *   1 → las que abren con un ordinal ("PRIMERO DE EJECUCION" … "CUARTO …")
+ *   2 → el resto ("N/A", nombres propios), alfabéticas
+ */
+function claveDeOrden(etiqueta: string): [number, number, string] {
+  const texto = normalizarUbicacion(etiqueta);
+  if (/^\d+$/.test(texto)) return [0, Number(texto), texto];
+  const ordinal = ORDINALES.get(texto.split(' ')[0] ?? '');
+  if (ordinal !== undefined) return [1, ordinal, texto];
+  return [2, 0, texto];
+}
+
+/**
+ * Orden de las opciones de un select: alfabético A-Z, salvo los números (que
+ * van de menor a mayor, no carácter por carácter: "MÓDULO 2" antes que
+ * "MODULO 10") y los ordinales en español. Ignora mayúsculas y acentos, igual
+ * que la fn `normalizar` de catálogos.
+ */
+export function compararEtiquetas(a: string, b: string): number {
+  const [grupoA, numA, textoA] = claveDeOrden(a);
+  const [grupoB, numB, textoB] = claveDeOrden(b);
+  if (grupoA !== grupoB) return grupoA - grupoB;
+  if (numA !== numB) return numA - numB;
+  return textoA.localeCompare(textoB, 'es', { sensitivity: 'base', numeric: true });
+}
+
+/**
  * Select con buscador integrado (RF-GEN: captura asistida por catálogo).
  * Compatible con ngModel/formularios (ControlValueAccessor): se usa igual que
  * un <select>, pero al abrirlo ofrece un campo para filtrar las opciones
@@ -69,7 +137,9 @@ export class SelectBuscableComponent implements ControlValueAccessor {
   readonly haciaArriba = signal(false);
 
   private readonly normalizadas = computed<OpcionSelect[]>(() =>
-    this.opciones().map((o) => (typeof o === 'string' ? { valor: o, etiqueta: o } : o)),
+    this.opciones()
+      .map((o) => (typeof o === 'string' ? { valor: o, etiqueta: o } : o))
+      .sort((a, b) => compararEtiquetas(a.etiqueta, b.etiqueta)),
   );
 
   readonly filtradas = computed(() => {
