@@ -283,6 +283,33 @@ rw-root {
     @apply px-2.5 py-1 text-xs;
   }
 
+  /* --- mayúsculas de los datos ---
+     Los datos capturados y los valores de catálogo se MUESTRAN en mayúsculas en
+     todo el sistema. Es una regla de presentación: `text-transform` no altera el
+     valor del control ni lo que viaja al backend, así que la base de datos sigue
+     guardando exactamente lo que se tecleó. No aplica al texto propio de la
+     interfaz (títulos, botones, descripciones, estados vacíos), que ya tiene su
+     propia jerarquía tipográfica.
+
+     Los selectores van en `:where()` para que no sumen especificidad: así basta
+     `.sin-mayusculas` en cualquier elemento para quedar exento. */
+  :where(.dato, .campo, .tabla td, p:has(> .etiqueta)) {
+    text-transform: uppercase;
+  }
+
+  /* Exentos: se leen tal cual o se cotejan carácter por carácter. */
+  .sin-mayusculas,
+  .campo::placeholder,
+  :where(
+    input[type='email'],
+    input[type='password'],
+    input[type='url'],
+    .tabla td[colspan],
+    .tabla td.celda-acciones
+  ) {
+    text-transform: none;
+  }
+
   /* --- tablas --- */
   .tabla {
     @apply w-full border-collapse text-sm;
@@ -303,6 +330,20 @@ rw-root {
   /* Celda de texto libre potencialmente largo: acotada con elipsis (title muestra el completo) */
   .celda-texto {
     @apply block max-w-[26ch] truncate;
+  }
+
+  /* Columna de texto libre que absorbe el espacio sobrante de la tabla.
+     `max-width: 0` le quita el ancho mínimo, así que puede encogerse todo lo
+     que haga falta en vez de empujar la tabla fuera del panel y sacar el
+     scroll horizontal; `width: 100%` hace que sea ESTA columna la que se
+     quede con el espacio libre, en lugar de repartirlo entre las demás.
+     El texto se recorta con elipsis y el `title` conserva el completo. */
+  .tabla :is(th, td).celda-elastica {
+    width: 100%;
+    max-width: 0;
+  }
+  .tabla td.celda-elastica > .celda-texto {
+    max-width: 100%;
   }
   /* Celda de acciones: ancho estable, los botones nunca se parten ni se encogen */
   .tabla td.celda-acciones {
@@ -1306,8 +1347,14 @@ body:has(.modal-layer) rw-persona-detail .modal-layer {
   opacity: 1;
 }
 
+/* Los pines son el elemento raíz de un `mapboxgl.Marker`: Mapbox los coloca
+   con `position: absolute; top: 0; left: 0` y un `transform` por fotograma.
+   Deben declararlo también aquí porque estas reglas van DESPUÉS de las de
+   mapbox-gl.css y tienen la misma especificidad: con `relative` los marcadores
+   vuelven al flujo, se apilan uno bajo otro y quedan despegados de sus
+   coordenadas al hacer zoom. */
 .mapbox-pin-centro {
-  position: relative;
+  position: absolute;
   display: grid;
   width: 22px;
   height: 22px;
@@ -1370,8 +1417,10 @@ body:has(.modal-layer) rw-persona-detail .modal-layer {
     0 5px 14px rgba(0, 0, 0, 0.55);
 }
 
+/* Elemento raíz de un `mapboxgl.Marker`: `absolute` por el mismo motivo que
+   en `.mapbox-pin-centro`. */
 .mapbox-pin-futurista {
-  position: relative;
+  position: absolute;
   display: grid;
   width: 26px;
   height: 26px;
