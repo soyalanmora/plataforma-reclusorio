@@ -1,6 +1,10 @@
 #!/bin/sh
 # =====================================================================
-# Certificado TLS real para la IP pública — emisión + renovación continua.
+# Certificado TLS real — emisión + renovación continua.
+#
+# Con ACME_DOMAINS (p. ej. "sicop.io,www.sicop.io") se emite un certificado
+# normal de dominio (90 días); el primer dominio da nombre al linaje. Sin
+# ACME_DOMAINS se cae al modo IP (ACME_IP) descrito abajo.
 #
 # Let's Encrypt emite certificados para direcciones IP (sin dominio) desde
 # enero de 2026, con dos condiciones que marcan todo el diseño:
@@ -18,11 +22,22 @@
 # =====================================================================
 set -u
 
-IP="${ACME_IP:?falta ACME_IP con la IP pública del servidor}"
+DOMINIOS="${ACME_DOMAINS:-}"
+IP="${ACME_IP:-}"
+if [ -n "$DOMINIOS" ]; then
+  NOMBRE="${DOMINIOS%%,*}"
+  PERFIL=""
+elif [ -n "$IP" ]; then
+  NOMBRE="$IP"
+  PERFIL="--preferred-profile shortlived"   # obligatorio para certificados de IP
+else
+  echo "[certbot] define ACME_DOMAINS (dominio) o ACME_IP (IP pública)" >&2
+  exit 1
+fi
 WEBROOT="${ACME_WEBROOT:-/var/www/certbot}"
 DESTINO="${ACME_DESTINO:-/certs-nginx}"
 INTERVALO="${ACME_RENEW_INTERVAL:-21600}"      # 6 h
-LIVE="/etc/letsencrypt/live/$IP"
+LIVE="/etc/letsencrypt/live/$NOMBRE"
 
 if [ "${ACME_STAGING:-0}" = "1" ]; then
   SERVIDOR="--staging"
@@ -59,20 +74,26 @@ publicar() {
 }
 
 emitir() {
-  echo "[certbot] emitiendo certificado para la IP $IP (perfil shortlived)..."
+  if [ -n "$DOMINIOS" ]; then
+    echo "[certbot] emitiendo certificado para $DOMINIOS..."
+    IDENTIDAD="--domains $DOMINIOS"
+  else
+    echo "[certbot] emitiendo certificado para la IP $IP (perfil shortlived)..."
+    IDENTIDAD="--ip-address $IP"
+  fi
   certbot certonly \
     --non-interactive --agree-tos $CUENTA $SERVIDOR \
-    --preferred-profile shortlived \
-    --ip-address "$IP" \
-    --cert-name "$IP" \
+    $PERFIL $IDENTIDAD \
+    --cert-name "$NOMBRE" \
     --key-type ecdsa \
     --webroot --webroot-path "$WEBROOT"
 }
 
 renovar() {
+  # --cert-name: renovar solo el linaje en uso, no los que queden viejos.
   certbot renew \
-    --non-interactive \
-    --preferred-profile shortlived \
+    --non-interactive --cert-name "$NOMBRE" \
+    $PERFIL \
     --webroot --webroot-path "$WEBROOT"
 }
 

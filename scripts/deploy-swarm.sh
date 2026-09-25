@@ -78,8 +78,8 @@ echo
 echo "✅ Stack desplegado. Estado:"
 docker stack services reclusorio
 echo
-echo "   Frontend:  https://<IP-del-servidor>/  (certificado autofirmado: el"
-echo "              navegador pedirá aceptar la excepción la primera vez)"
+echo "   Frontend:  https://${SERVER_NAME:-<IP-del-servidor>}/  (si certbot aún no emite el"
+echo "              certificado real, verás el autofirmado unos minutos)"
 echo "   Monitoreo: docker stack ps reclusorio | docker service logs reclusorio_<servicio>"
 echo
 echo "   Usuarios y permisos se administran desde el módulo /usuarios del"

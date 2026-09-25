@@ -240,8 +240,9 @@ services:
   # --------------------------- frontend ------------------------------
   # ÚNICO servicio publicado al exterior. nginx sirve la SPA y proxyea
   # /api → gateway y /socket.io → realtime dentro de la red overlay.
-  # TLS: autofirmado autogenerado (persistido en web_certs). Con dominio,
-  # montar certificados reales en /etc/nginx/certs sustituye al autofirmado.
+  # TLS: el servicio `certbot` deja el certificado real en web_certs; al
+  # arrancar sin él se usa un autofirmado como puente. SERVER_NAME es el
+  # dominio canónico (virtual host): otros Host se redirigen a él.
   reclusorio-web:
     image: icms/reclusorio-web:${IMAGE_TAG:-latest}
     environment:
@@ -256,7 +257,8 @@ services:
       # nginx/default.conf), justamente para dejar pasar esa ruta.
       - certbot_webroot:/var/www/certbot
     healthcheck:
-      test: ['CMD', 'sh', '-c', 'wget -q --no-check-certificate -O /dev/null https://127.0.0.1/ || exit 1']
+      # Host explícito: cualquier otro Host recibe un 301 al dominio canónico.
+      test: ['CMD', 'sh', '-c', 'wget -q --no-check-certificate --header "Host: $$SERVER_NAME" -O /dev/null https://127.0.0.1/ || exit 1']
       interval: 20s
       timeout: 5s
       retries: 5
@@ -265,15 +267,16 @@ services:
     deploy: *deploy-default
 
   # ------------------------ certificados TLS --------------------------
-  # Emite y renueva el certificado real de Let's Encrypt para la IP pública.
-  # No publica ningún puerto: usa el 80 que ya expone reclusorio-web a través
-  # del webroot compartido. Perfil 'shortlived' (160 h) porque es obligatorio
-  # para certificados de IP; de ahí el bucle de renovación cada 6 h.
+  # Emite y renueva el certificado real de Let's Encrypt para el dominio
+  # (ACME_DOMAINS) o, si no hay, para la IP pública (ACME_IP, perfil
+  # 'shortlived'). No publica ningún puerto: usa el 80 que ya expone
+  # reclusorio-web a través del webroot compartido.
   certbot:
     image: certbot/certbot:latest
     entrypoint: ['/bin/sh', '/scripts/renovar-certs.sh']
     environment:
-      ACME_IP: ${ACME_IP:?define ACME_IP con la IP publica del servidor}
+      ACME_DOMAINS: ${ACME_DOMAINS:-}
+      ACME_IP: ${ACME_IP:-}
       ACME_EMAIL: ${ACME_EMAIL:-}
       ACME_STAGING: ${ACME_STAGING:-0}
       ACME_RENEW_INTERVAL: ${ACME_RENEW_INTERVAL:-21600}
@@ -296,6 +299,9 @@ configs:
   pg-init-databases:
     file: ./infra/postgres/initdb/01-create-databases.sql
   certbot-renovar:
+    # Los configs de Swarm son inmutables: al cambiar el script, sube la
+    # versión del nombre o `stack deploy` falla con "only updates to Labels".
+    name: reclusorio_certbot-renovar-v2
     file: ./infra/certbot/renovar-certs.sh
 
 networks:

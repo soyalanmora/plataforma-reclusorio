@@ -8,8 +8,8 @@
 #   /api        → gateway-service:3000
 #   /socket.io  → realtime-service:3009 (WebSocket)
 #   resto       → estáticos Angular con fallback a index.html
-# TLS: certificado real de Let's Encrypt para la IP pública, emitido y
-# renovado por el servicio `certbot` del stack (perfil 'shortlived', 160 h).
+# TLS: certificado real de Let's Encrypt para el dominio (SERVER_NAME),
+# emitido y renovado por el servicio `certbot` del stack.
 # Al arrancar sin certificado genera uno autofirmado como puente
 # (ver nginx/40-cert-autofirmado.sh) y lo sustituye en caliente
 # (ver nginx/41-recarga-cert.sh).
@@ -35,7 +35,10 @@ FROM nginx:1.27-alpine AS runtime
 # openssl para el certificado autofirmado de respaldo.
 RUN apk add --no-cache openssl
 
-COPY apps/reclusorio-web/nginx/default.conf /etc/nginx/conf.d/default.conf
+# Plantilla: el entrypoint oficial la renderiza con envsubst (SERVER_NAME)
+# en /etc/nginx/conf.d/default.conf al arrancar.
+RUN rm -f /etc/nginx/conf.d/default.conf
+COPY apps/reclusorio-web/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 # El entrypoint oficial de nginx ejecuta los scripts de /docker-entrypoint.d.
 #   40 → certificado de arranque autofirmado (puente hasta el real)
 #   41 → recarga en caliente cuando certbot renueva (cada ~2 días)

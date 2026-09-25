@@ -2,6 +2,11 @@
 # nginx de producción del frontend — mismo contrato que proxy.conf.json:
 #   /api → gateway, /socket.io → realtime (WS), resto → SPA Angular.
 # TLS con certificado en /etc/nginx/certs (autofirmado si no se monta uno).
+#
+# Es una PLANTILLA: el entrypoint oficial de nginx la pasa por envsubst al
+# arrancar (/etc/nginx/templates → /etc/nginx/conf.d) y solo sustituye las
+# variables definidas en el entorno, así que ${SERVER_NAME} se reemplaza y
+# las de nginx ($host, $uri...) quedan intactas.
 # =====================================================================
 
 # WebSocket: propagar el upgrade solo cuando el cliente lo pide.
@@ -28,16 +33,32 @@ server {
         try_files $uri =404;
     }
 
+    # Siempre al dominio canónico: quien entre por la IP o por www acaba en
+    # https://${SERVER_NAME} y no ve un certificado que no coincide.
     location / {
-        return 301 https://$host$request_uri;
+        return 301 https://${SERVER_NAME}$request_uri;
     }
+}
+
+# 443 para cualquier otro Host (IP, www...): redirige al dominio canónico.
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    http2 on;
+    server_name _;
+
+    ssl_certificate     /etc/nginx/certs/server.crt;
+    ssl_certificate_key /etc/nginx/certs/server.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    return 301 https://${SERVER_NAME}$request_uri;
 }
 
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
     http2 on;
-    server_name _;
+    server_name ${SERVER_NAME};
 
     ssl_certificate     /etc/nginx/certs/server.crt;
     ssl_certificate_key /etc/nginx/certs/server.key;
