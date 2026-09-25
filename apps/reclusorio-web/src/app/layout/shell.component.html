@@ -2,9 +2,9 @@
   <!-- ===================== SIDEBAR ===================== -->
   <aside class="glass-sidebar fixed inset-y-0 left-0 z-30 flex w-60 flex-col border-r">
     <div class="border-b border-borde px-5 py-5">
-      <p class="font-mono text-[10px] uppercase tracking-[0.3em] text-neon">Plataforma</p>
+      <p class="font-mono text-[10px] uppercase tracking-[0.3em] text-neon">Sistema de</p>
       <h1 class="mt-1 text-lg font-bold leading-tight tracking-wide text-slate-100">
-        Gestión de<br />Reclusorio
+        Control<br />Penitenciario
       </h1>
       <p class="mt-2 font-mono text-[9px] uppercase tracking-[0.2em] text-slate-600">
         v1.0 · consola operativa
@@ -105,8 +105,8 @@
     </nav>
 
     <div class="border-t border-borde px-5 py-4">
-      <p class="truncate font-mono text-xs text-slate-400" [title]="auth.email()">
-        {{ auth.email() }}
+      <p class="truncate font-mono text-xs text-slate-400" [title]="auth.username()">
+        {{ auth.username() }}
       </p>
       <button
         class="btn-secundario btn-mini mt-3 w-full justify-center"
@@ -144,8 +144,8 @@
           {{ inicialUsuario() }}
         </span>
         <span class="min-w-0 leading-tight">
-          <span class="block max-w-52 truncate text-xs text-slate-300" [title]="auth.email()">
-            {{ auth.email() }}
+          <span class="block max-w-52 truncate text-xs text-slate-300" [title]="auth.username()">
+            {{ auth.username() }}
           </span>
           <span class="block font-mono text-[9px] uppercase tracking-[0.2em] text-slate-600">
             sesión activa

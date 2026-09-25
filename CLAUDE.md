@@ -1,4 +1,4 @@
-# Plataforma de Gestión de Reclusorio
+# Sistema de Control Penitenciario
 
 Monorepo Nx + pnpm con 11 microservicios NestJS. Es un proyecto REAL construido
 sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-service`.
@@ -60,10 +60,16 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
   módulo, contraseñas, activar/desactivar — requiere `users:read`/`users:write`/
   `permissions:write`); cambiar permisos revoca sesiones para refrescar el JWT.
   El catálogo único vive en `CATALOGO_PERMISOS` (auth-service users.module.ts).
-- Usuario semilla DEV (`DevAdminSeeder` en auth-service, opt-in por
-  `SEED_ADMIN_ENABLED=true`): `admin@reclusorio.mx` / `Reclusorio#Dev2026`
-  con los 26 permisos (dominio + administración). Ya activo en docker-compose.dev.yml;
-  jamás en producción.
+- Acceso por **nombre de usuario** (`users.username`, minúsculas), no correo.
+  Superusuario semilla (`DevAdminSeeder`, opt-in por `SEED_ADMIN_ENABLED=true`):
+  `admin` / `Reclusorio#Dev2026`, rol `superadmin`, 26 permisos; es la cuenta
+  de rescate (no se desactiva, solo otro superusuario lo modifica;
+  `SEED_ADMIN_RESET_PASSWORD=true` restablece su contraseña al arrancar).
+  En producción, contraseña fuerte propia, nunca la de dev.
+- Alta y restablecimiento de contraseña dejan `must_change_password=true`:
+  el JWT lleva `mustChangePassword` y el `JwtAuthGuard` responde 403
+  `PASSWORD_CHANGE_REQUIRED` salvo en rutas `@AllowPendingPasswordChange()`;
+  el front manda a `/cambiar-password`. `POST /auth/register` eliminado.
 
 ## Comandos
 

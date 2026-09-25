@@ -5,10 +5,10 @@
       <div>
         <div class="login-mark font-mono text-lg">◈</div>
         <p class="mt-8 font-mono text-[10px] uppercase tracking-[0.35em] text-neon">
-          Sistema penitenciario
+          Plataforma institucional
         </p>
         <h1 class="mt-4 text-4xl font-semibold leading-[1.08] tracking-[-0.035em] text-slate-50">
-          Plataforma de<br />Gestión de<br /><span class="text-cyan-100">Reclusorio</span>
+          Sistema de<br />Control<br /><span class="text-cyan-100">Penitenciario</span>
         </h1>
         <p class="mt-5 max-w-xs text-sm leading-6 text-slate-400">
           Operación segura, trazable y centralizada para la gestión institucional.
@@ -45,16 +45,18 @@
 
       <form class="mt-8 space-y-5" (ngSubmit)="entrar()">
         <div>
-          <label class="campo-etiqueta obligatorio" for="email">Correo</label>
+          <label class="campo-etiqueta obligatorio" for="username">Usuario</label>
           <input
-            class="campo"
-            id="email"
-            name="email"
-            type="email"
+            class="campo sin-mayusculas"
+            id="username"
+            name="username"
+            type="text"
             autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
             required
-            [(ngModel)]="email"
-            placeholder="usuario&#64;institucion.gob.mx"
+            [(ngModel)]="username"
+            placeholder="nombre.usuario"
           />
         </div>
         <div>
