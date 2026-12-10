@@ -3,6 +3,9 @@
 #   docker compose -f docker-compose.dev.yml up
 # Hot-reload: el código se monta como volumen y `nx serve` recompila solo.
 # Subconjunto:  docker compose -f docker-compose.dev.yml up gateway-service auth-service
+# Los 6 servicios de la plataforma base que SICOP no usa (configuration,
+# core-domain, reporting, integration, file, scheduler) están en el perfil
+# "plataforma-base": solo arrancan con --profile plataforma-base.
 # =====================================================================
 name: icms-dev
 
@@ -101,6 +104,7 @@ services:
 
   configuration-service:
     <<: *dev-service
+    profiles: [plataforma-base] # no participa en SICOP
     command: pnpm exec nx serve configuration-service
     ports: ['3002:3002']
     environment:
@@ -109,6 +113,7 @@ services:
 
   core-domain-service:
     <<: *dev-service
+    profiles: [plataforma-base] # no participa en SICOP
     command: pnpm exec nx serve core-domain-service
     ports: ['3003:3003']
     environment:
@@ -126,6 +131,7 @@ services:
 
   reporting-service:
     <<: *dev-service
+    profiles: [plataforma-base] # no participa en SICOP
     command: pnpm exec nx serve reporting-service
     ports: ['3004:3004']
     environment:
@@ -151,6 +157,7 @@ services:
 
   integration-service:
     <<: *dev-service
+    profiles: [plataforma-base] # no participa en SICOP
     command: pnpm exec nx serve integration-service
     ports: ['3006:3006']
     environment:
@@ -159,6 +166,7 @@ services:
 
   file-service:
     <<: *dev-service
+    profiles: [plataforma-base] # no participa en SICOP
     command: pnpm exec nx serve file-service
     ports: ['3007:3007']
     environment:
@@ -167,6 +175,7 @@ services:
 
   scheduler-service:
     <<: *dev-service
+    profiles: [plataforma-base] # no participa en SICOP
     command: pnpm exec nx serve scheduler-service
     ports: ['3008:3008']
     environment:

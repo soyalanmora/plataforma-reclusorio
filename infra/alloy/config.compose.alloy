@@ -1,0 +1,83 @@
+// Grafana Alloy de desarrollo (Docker Compose). Igual que config.swarm.alloy,
+// pero descubre los contenedores de los proyectos de Compose de esta
+// plataforma: "icms-dev" (pnpm docker:dev) e "icms-platform" (pnpm infra:up).
+// Los de otros proyectos de la máquina se ignoran. Agrega stack="reclusorio"
+// para que los dashboards funcionen sin cambios en ambos entornos.
+// Los servicios escriben JSON de pino: se extrae el nivel como label (pocos
+// valores); userId, username, correlationId, url, etc. se consultan en Grafana
+// con `| json` sin convertirlos en labels (alta cardinalidad).
+
+// Docker filtra por label en el servidor: solo llegan contenedores de estos
+// dos proyectos (un bloque por proyecto, porque un filtro con dos valores de
+// label exige que el contenedor tenga ambos).
+discovery.docker "dev" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "15s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=icms-dev"]
+  }
+}
+
+discovery.docker "infra" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "15s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=icms-platform"]
+  }
+}
+
+discovery.relabel "sicop" {
+  targets = []
+
+  // Nombre del servicio en el compose: auth-service, reclusorio-service...
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    target_label = "stack"
+    replacement  = "reclusorio"
+  }
+}
+
+loki.source.docker "sicop" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = array.concat(discovery.docker.dev.targets, discovery.docker.infra.targets)
+  relabel_rules = discovery.relabel.sicop.rules
+  forward_to    = [loki.process.nivel.receiver]
+}
+
+// pino usa números: 30 info, 40 warn, 50 error, 60 fatal.
+loki.process "nivel" {
+  stage.json {
+    expressions = { nivel = "level" }
+  }
+
+  stage.template {
+    source   = "nivel"
+    template = `{{ if eq .Value "60" }}fatal{{ else if eq .Value "50" }}error{{ else if eq .Value "40" }}warn{{ else if eq .Value "30" }}info{{ else if eq .Value "20" }}debug{{ else if .Value }}{{ .Value }}{{ else }}otro{{ end }}`
+  }
+
+  stage.labels {
+    values = { level = "nivel" }
+  }
+
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -30,7 +30,7 @@ fi
 
 mkdir -p "$CERT_DIR"
 openssl req -x509 -nodes -newkey rsa:2048 -days 825 \
-  -subj "/CN=$CN/O=Plataforma Reclusorio" \
+  -subj "/CN=$CN/O=SICOP" \
   -addext "subjectAltName=$SAN" \
   -addext "basicConstraints=critical,CA:FALSE" \
   -addext "keyUsage=critical,digitalSignature,keyEncipherment" \

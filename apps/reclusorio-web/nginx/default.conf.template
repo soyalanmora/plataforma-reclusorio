@@ -1,6 +1,7 @@
 # =====================================================================
 # nginx de producción del frontend — mismo contrato que proxy.conf.json:
 #   /api → gateway, /socket.io → realtime (WS), resto → SPA Angular.
+#   /grafana/ → Grafana (logs y trazabilidad; login propio de Grafana).
 # TLS con certificado en /etc/nginx/certs (autofirmado si no se monta uno).
 #
 # Es una PLANTILLA: el entrypoint oficial de nginx la pasa por envsubst al
@@ -143,6 +144,22 @@ server {
         try_files $uri =404;
         add_header Cache-Control "no-cache";
         add_header X-Content-Type-Options nosniff always;
+    }
+
+    # Grafana (logs centralizados, dashboard "Trazabilidad"). Se sirve bajo
+    # /grafana/ (GF_SERVER_SERVE_FROM_SUB_PATH): la URI se pasa sin tocar.
+    # Upgrade para Grafana Live (WebSocket).
+    location ^~ /grafana/ {
+        set $grafana http://grafana:3000;
+        proxy_pass $grafana;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
     }
 
     # Estáticos con hash en el nombre: cache agresiva.

@@ -1,7 +1,7 @@
 import { normalizar } from './catalogos/catalogos.module';
 import { Persona } from './entities/persona.entities';
 
-describe('Reglas de negocio del reclusorio', () => {
+describe('Reglas de negocio de SICOP', () => {
   describe('normalizar (dedup de catálogos, RF-CAT-006)', () => {
     it('ignora espacios extremos, mayúsculas y acentos', () => {
       expect(normalizar('  Homicidio Calificado ')).toBe('homicidio calificado');

@@ -8,6 +8,37 @@ datasources:
     isDefault: true
 
   - name: Loki
+    # uid fijo: el dashboard Trazabilidad lo referencia (igual que en Swarm).
+    uid: loki
     type: loki
     access: proxy
     url: http://loki:3100
+
+  # Auditoría y bitácora (PostgreSQL). Usuario grafana_lector: solo SELECT
+  # sobre esas tablas (infra/postgres/grafana-lector.sh). Lee de la RÉPLICA,
+  # que además es de solo lectura por naturaleza.
+  - name: Auditoría (auth)
+    uid: pg-auditoria
+    type: postgres
+    url: postgres-replica:5432
+    user: grafana_lector
+    secureJsonData:
+      password: $GRAFANA_DB_PASSWORD
+    jsonData:
+      database: icms_auth
+      sslmode: disable
+      postgresVersion: 1500
+      maxOpenConns: 5
+
+  - name: Bitácora (dominio)
+    uid: pg-bitacora
+    type: postgres
+    url: postgres-replica:5432
+    user: grafana_lector
+    secureJsonData:
+      password: $GRAFANA_DB_PASSWORD
+    jsonData:
+      database: reclusorio
+      sslmode: disable
+      postgresVersion: 1500
+      maxOpenConns: 5

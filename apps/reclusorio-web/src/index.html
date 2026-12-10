@@ -2,11 +2,14 @@
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <title>Sistema de Control Penitenciario</title>
+    <title>SICOP — Sistema de Control Penitenciario</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#05080f" />
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <!-- ?v=: nginx cachea svg/ico 30 días como inmutables; cambiar el valor
+         al reemplazar el favicon para que los navegadores lo vuelvan a pedir. -->
+    <link rel="icon" href="favicon.ico?v=sicop" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg?v=sicop" />
   </head>
   <body class="bg-fondo text-slate-200 antialiased">
     <rw-root></rw-root>

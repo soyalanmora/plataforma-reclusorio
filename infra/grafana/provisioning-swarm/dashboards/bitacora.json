@@ -1,0 +1,462 @@
+{
+  "uid": "bitacora-sicop",
+  "title": "Bitácora del dominio",
+  "description": "Bitácora del dominio (P5): cada alta, modificación o baja con antes y después, quién, desde dónde y su correlationId.",
+  "tags": [
+    "sicop",
+    "bitacora"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "editable": false,
+  "templating": {
+    "list": [
+      {
+        "name": "entidad",
+        "label": "Entidad",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "pg-bitacora"
+        },
+        "query": "SELECT DISTINCT entidad FROM bitacora ORDER BY 1",
+        "definition": "SELECT DISTINCT entidad FROM bitacora ORDER BY 1",
+        "includeAll": true,
+        "multi": true,
+        "allValue": "__todos__",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "accion",
+        "label": "Acción",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "pg-bitacora"
+        },
+        "query": "SELECT DISTINCT accion FROM bitacora ORDER BY 1",
+        "definition": "SELECT DISTINCT accion FROM bitacora ORDER BY 1",
+        "includeAll": true,
+        "multi": true,
+        "allValue": "__todos__",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "usuario",
+        "label": "Usuario",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "registro",
+        "label": "Id del registro",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "correlacion",
+        "label": "Correlation ID",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Cambios",
+      "description": "Total de cambios con los filtros actuales.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-bitacora"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-bitacora"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM bitacora WHERE $__timeFilter(fecha) AND ('__todos__' IN (${entidad:sqlstring}) OR entidad IN (${entidad:sqlstring})) AND ('__todos__' IN (${accion:sqlstring}) OR accion IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR usuario ILIKE '%' || ${usuario:sqlstring} || '%') AND (${registro:sqlstring} = '' OR \"idRegistro\" ILIKE '%' || ${registro:sqlstring} || '%') AND (${correlacion:sqlstring} = '' OR \"correlationId\" = ${correlacion:sqlstring})",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Altas",
+      "description": "Registros creados.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-bitacora"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-bitacora"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM bitacora WHERE $__timeFilter(fecha) AND ('__todos__' IN (${entidad:sqlstring}) OR entidad IN (${entidad:sqlstring})) AND ('__todos__' IN (${accion:sqlstring}) OR accion IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR usuario ILIKE '%' || ${usuario:sqlstring} || '%') AND (${registro:sqlstring} = '' OR \"idRegistro\" ILIKE '%' || ${registro:sqlstring} || '%') AND (${correlacion:sqlstring} = '' OR \"correlationId\" = ${correlacion:sqlstring}) AND accion = 'CREAR'",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Modificaciones",
+      "description": "Registros modificados.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-bitacora"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-bitacora"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM bitacora WHERE $__timeFilter(fecha) AND ('__todos__' IN (${entidad:sqlstring}) OR entidad IN (${entidad:sqlstring})) AND ('__todos__' IN (${accion:sqlstring}) OR accion IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR usuario ILIKE '%' || ${usuario:sqlstring} || '%') AND (${registro:sqlstring} = '' OR \"idRegistro\" ILIKE '%' || ${registro:sqlstring} || '%') AND (${correlacion:sqlstring} = '' OR \"correlationId\" = ${correlacion:sqlstring}) AND accion = 'MODIFICAR'",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Usuarios distintos",
+      "description": "Cuántas personas hicieron cambios.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-bitacora"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-bitacora"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(DISTINCT usuario) FROM bitacora WHERE $__timeFilter(fecha) AND ('__todos__' IN (${entidad:sqlstring}) OR entidad IN (${entidad:sqlstring})) AND ('__todos__' IN (${accion:sqlstring}) OR accion IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR usuario ILIKE '%' || ${usuario:sqlstring} || '%') AND (${registro:sqlstring} = '' OR \"idRegistro\" ILIKE '%' || ${registro:sqlstring} || '%') AND (${correlacion:sqlstring} = '' OR \"correlationId\" = ${correlacion:sqlstring})",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Cambios por entidad",
+      "description": "Cambios en el tiempo por tabla del dominio.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-bitacora"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-bitacora"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(fecha, $__interval), entidad AS metric, count(*) AS value FROM bitacora WHERE $__timeFilter(fecha) AND ('__todos__' IN (${entidad:sqlstring}) OR entidad IN (${entidad:sqlstring})) AND ('__todos__' IN (${accion:sqlstring}) OR accion IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR usuario ILIKE '%' || ${usuario:sqlstring} || '%') AND (${registro:sqlstring} = '' OR \"idRegistro\" ILIKE '%' || ${registro:sqlstring} || '%') AND (${correlacion:sqlstring} = '' OR \"correlationId\" = ${correlacion:sqlstring}) GROUP BY 1, 2 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Detalle de cambios (antes / después)",
+      "description": "Cada cambio del dominio con sus valores. Haz clic en una celda de \"Cambios\" para ver el antes y el después completos. El Correlation ID es el mismo que aparece en los logs (Trazabilidad).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-bitacora"
+      },
+      "gridPos": {
+        "h": 16,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-bitacora"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT fecha AS \"Fecha\", usuario AS \"Usuario\", accion AS \"Acción\", entidad AS \"Entidad\", \"idRegistro\" AS \"Registro\", operacion AS \"Operación\", ip AS \"IP\", \"correlationId\" AS \"Correlation ID\", cambios::text AS \"Cambios\" FROM bitacora WHERE $__timeFilter(fecha) AND ('__todos__' IN (${entidad:sqlstring}) OR entidad IN (${entidad:sqlstring})) AND ('__todos__' IN (${accion:sqlstring}) OR accion IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR usuario ILIKE '%' || ${usuario:sqlstring} || '%') AND (${registro:sqlstring} = '' OR \"idRegistro\" ILIKE '%' || ${registro:sqlstring} || '%') AND (${correlacion:sqlstring} = '' OR \"correlationId\" = ${correlacion:sqlstring}) ORDER BY fecha DESC LIMIT 1000",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "inspect": true,
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fecha"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Usuario"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Acción"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Entidad"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "IP"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "links": [
+    {
+      "title": "Trazabilidad (logs)",
+      "type": "link",
+      "url": "/d/trazabilidad-sicop/trazabilidad",
+      "targetBlank": false
+    }
+  ]
+}
