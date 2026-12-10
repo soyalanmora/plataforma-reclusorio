@@ -76,7 +76,7 @@ export interface UsuarioMe {
   createdAt?: string;
 }
 
-// ------------------------- dominio reclusorio -------------------------
+// ---------------------------- dominio SICOP ----------------------------
 
 export interface Persona {
   idPersona: string;

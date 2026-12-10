@@ -1,4 +1,4 @@
-# Sistema de Control Penitenciario
+# SICOP — Sistema de Control Penitenciario
 
 Monorepo Nx + pnpm con 11 microservicios NestJS. Es un proyecto REAL construido
 sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-service`.
@@ -9,8 +9,8 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
    Consolidado** (documentos Word del equipo). Regla dura: NO agregar tablas,
    campos ni valores de catálogo de dominio no aprobados; nombres de tablas y
    columnas EXACTOS al modelo (camelCase: `idPersona`, `primerNombre`...).
-2. `docs/PLAN-RECLUSORIO.md` — plan de fases y decisiones técnicas.
-3. `docs/MATRIZ-RF-RECLUSORIO.md` — trazabilidad RF → código → verificación.
+2. `docs/PLAN-SICOP.md` — plan de fases y decisiones técnicas.
+3. `docs/MATRIZ-RF-SICOP.md` — trazabilidad RF → código → verificación.
 4. Ante contradicción o vacío: registrar la decisión pendiente, NO asumir.
 
 ## Estado actual (backend COMPLETO, verificado E2E)

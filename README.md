@@ -1,4 +1,4 @@
-# Sistema de Control Penitenciario
+# SICOP — Sistema de Control Penitenciario
 
 Sistema penitenciario construido sobre la plataforma base **ICMS** de
 microservicios (**NestJS + Nx**, monorepo pnpm) con frontend **Angular 22 +
@@ -7,8 +7,8 @@ implementado (RF-UI, sesión de 30 min, revocación en tiempo real).
 
 Fuentes de verdad del dominio: la **Especificación de Requerimientos
 Funcionales v1.0** y el **Modelo de Datos Consolidado** del equipo. Plan y
-trazabilidad: [`docs/PLAN-RECLUSORIO.md`](docs/PLAN-RECLUSORIO.md) y
-[`docs/MATRIZ-RF-RECLUSORIO.md`](docs/MATRIZ-RF-RECLUSORIO.md).
+trazabilidad: [`docs/PLAN-SICOP.md`](docs/PLAN-SICOP.md) y
+[`docs/MATRIZ-RF-SICOP.md`](docs/MATRIZ-RF-SICOP.md).
 
 ## Arranque rápido (proyecto completo)
 
@@ -19,7 +19,7 @@ Requisitos: Docker Desktop (≥ 8 GB si levantas todo), Node ≥ 20, pnpm.
 pnpm install
 cp .env.example .env
 
-# 1) BACKEND — infra + los 5 servicios que usa el reclusorio
+# 1) BACKEND — infra + los 5 servicios que usa SICOP
 docker compose -f docker-compose.dev.yml up -d \
   postgres-primary postgres-replica redis rabbitmq minio \
   auth-service gateway-service reclusorio-service \
@@ -106,7 +106,7 @@ Qué queda corriendo:
   la red overlay (mismo contrato que `proxy.conf.json` en dev). TLS con
   certificado **autofirmado autogenerado** (sin dominio no hay Let's Encrypt);
   con dominio/certificado real basta montarlo en `/etc/nginx/certs`.
-- Los 5 servicios del reclusorio + postgres (primario y réplica), Redis,
+- Los 5 servicios de SICOP + postgres (primario y réplica), Redis,
   RabbitMQ y MinIO, sin puertos publicados al exterior.
 - Las BD (incluida `reclusorio`) se crean solas al inicializar postgres
   (`infra/postgres/initdb`, entregado como `config` de Swarm); esquema y
@@ -174,7 +174,7 @@ script (Swarm actualiza sin downtime con `order: start-first`).
 | `reclusorio-service` | 3010 | TODO el dominio (BD `reclusorio`): personas, domicilios, elementos, ingresos/libertades, movimientos, audiencias, traslados, incidencias, archivos (MinIO + SHA-256 + exclusividad), 17 catálogos con semillas completas. |
 | `notification-service` | 3005 | Bandeja `user_notifications`: listar, buscar, paginar, marcar leída. |
 | `realtime-service` | 3009 | WebSocket (socket.io): consume `session.revoked` y lo emite a la sala `user:{id}` — el front cierra la sesión al instante (RF-SES-009). |
-| resto (`configuration`, `core-domain`, `reporting`, `integration`, `file`, `scheduler`) | 3002–3008 | Servicios de la plataforma base; no participan en el flujo del reclusorio hoy. |
+| resto (`configuration`, `core-domain`, `reporting`, `integration`, `file`, `scheduler`) | 3002–3008 | Servicios de la plataforma base; no participan en el flujo de SICOP hoy. |
 
 Librerías compartidas en `libs/` (`@icms/*`): errores RFC 9457
 (`application/problem+json`), guards de permisos, TypeORM con réplica,
@@ -192,14 +192,14 @@ Swagger de cada servicio en `/api/docs`; rutas de negocio bajo `/api/v1/...`.
   `@RequirePermissions(...)`; el front solo decide qué MOSTRAR.
 - Commits en español con prefijo de fase; verificar E2E antes de push.
 - Decisiones pendientes del equipo (P1–P7): ver
-  [`docs/PLAN-RECLUSORIO.md`](docs/PLAN-RECLUSORIO.md) §4 — no se asumen.
+  [`docs/PLAN-SICOP.md`](docs/PLAN-SICOP.md) §4 — no se asumen.
 
 ## Estructura del repositorio
 
 ```
 apps/
   reclusorio-web/         # frontend Angular 22 (angular.json + package.json propios)
-  reclusorio-service/     # dominio completo del reclusorio (NestJS)
+  reclusorio-service/     # dominio completo de SICOP (NestJS)
   gateway-service/        # entrada pública
   auth-service/           # identidad y sesión de 30 min
   notification-service/   # bandeja de notificaciones
@@ -207,7 +207,7 @@ apps/
   ...                     # resto de la plataforma base (3002–3008)
 libs/                     # núcleo compartido (@icms/*)
 infra/                    # docker-compose de infraestructura
-docs/                     # PLAN-RECLUSORIO.md · MATRIZ-RF-RECLUSORIO.md · guías
+docs/                     # PLAN-SICOP.md · MATRIZ-RF-SICOP.md · guías
 docker-compose.dev.yml    # dev: infra + servicios con hot-reload
 docker-compose.prod.yml   # prod: imágenes compiladas
 CLAUDE.md                 # contexto del proyecto para nuevas sesiones
