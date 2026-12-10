@@ -24,7 +24,7 @@ import {
 } from './incidencia.entities';
 import { Archivo } from './archivo.entity';
 
-/** Todas las entidades del dominio del reclusorio (Modelo de Datos Consolidado). */
+/** Todas las entidades del dominio de SICOP (Modelo de Datos Consolidado). */
 export const ENTIDADES_RECLUSORIO = [
   ...CATALOGOS_ADMINISTRABLES,
   ...CATALOGOS_FIJOS,

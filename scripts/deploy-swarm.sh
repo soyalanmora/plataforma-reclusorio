@@ -31,6 +31,23 @@ if [[ -z "${GRAFANA_ADMIN_PASSWORD:-}" ]]; then
   exit 1
 fi
 
+if [[ -z "${GRAFANA_DB_PASSWORD:-}" ]]; then
+  echo "❌ Falta GRAFANA_DB_PASSWORD en .env (usuario de solo lectura con el que"
+  echo "   Grafana muestra la auditoría y la bitácora)."
+  exit 1
+fi
+
+# Archivo cifrado de logs (docs/ARCHIVO-LOGS.md).
+if [[ ! "${LOG_ARCHIVE_AGE_RECIPIENTS:-}" =~ ^age1[0-9a-z]{58}( +age1[0-9a-z]{58})*$ ]]; then
+  echo "❌ LOG_ARCHIVE_AGE_RECIPIENTS en .env debe tener la llave PÚBLICA age del custodio"
+  echo "   (se genera en la computadora del custodio con ./scripts/archivo-logs.sh generar-llave)."
+  exit 1
+fi
+if [[ -z "${LOG_ARCHIVE_S3_ENDPOINT:-}" || -z "${LOG_ARCHIVE_S3_BUCKET:-}" ]]; then
+  echo "❌ Faltan LOG_ARCHIVE_S3_ENDPOINT / LOG_ARCHIVE_S3_BUCKET en .env."
+  exit 1
+fi
+
 # ---- 2. Imágenes -----------------------------------------------------
 # Se etiquetan con el SHA de git: si el tag no cambia, Swarm considera el
 # servicio "sin cambios" y NO reinicia los contenedores con la imagen nueva.
@@ -41,12 +58,14 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
   echo "    Si redepliegas sin commitear, fuerza con: docker service update --force reclusorio_<servicio>"
 fi
 
-echo "🔨 Construyendo imágenes (5 servicios + frontend) [tag: $IMAGE_TAG]..."
+echo "🔨 Construyendo imágenes (5 servicios + frontend + archivador de logs) [tag: $IMAGE_TAG]..."
 docker compose -f docker-compose.prod.yml build \
   gateway-service auth-service reclusorio-service \
   notification-service realtime-service reclusorio-web
 
-for svc in gateway-service auth-service reclusorio-service notification-service realtime-service reclusorio-web; do
+docker build -t icms/log-archiver:latest infra/log-archiver
+
+for svc in log-archiver gateway-service auth-service reclusorio-service notification-service realtime-service reclusorio-web; do
   docker tag "icms/$svc:latest" "icms/$svc:$IMAGE_TAG"
 done
 
@@ -56,12 +75,22 @@ if [[ "$(docker info --format '{{.Swarm.LocalNodeState}}')" != "active" ]]; then
   docker swarm init
 fi
 
+# Credenciales del bucket de archivo como secretos de Swarm (una sola vez).
+for secreto in reclusorio_log_archive_s3_access_key reclusorio_log_archive_s3_secret_key; do
+  if ! docker secret inspect "$secreto" >/dev/null 2>&1; then
+    echo "❌ Falta el secreto de Swarm $secreto (credenciales del bucket de logs). Créalo con:"
+    echo "     read -rsp 'Valor: ' v && printf %s \"\$v\" | docker secret create $secreto - ; unset v"
+    exit 1
+  fi
+done
+
 # ---- 4. Deploy -------------------------------------------------------
 echo "🚀 Desplegando stack 'reclusorio'..."
 docker stack deploy --resolve-image never -c docker-stack.yml reclusorio
 
 echo
 echo "📜 Logs y trazabilidad: https://<servidor>/grafana/ (usuario ${GRAFANA_ADMIN_USER:-admin})"
+echo "🔐 Archivo cifrado de logs: ${LOG_ARCHIVE_S3_ENDPOINT}/${LOG_ARCHIVE_S3_BUCKET} (docker service logs reclusorio_log-archiver)"
 echo "✅ Stack desplegado. Estado:"
 docker stack services reclusorio
 echo

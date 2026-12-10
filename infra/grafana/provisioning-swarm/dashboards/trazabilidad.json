@@ -1,8 +1,8 @@
 {
-  "uid": "trazabilidad-reclusorio",
+  "uid": "trazabilidad-sicop",
   "title": "Trazabilidad",
   "tags": [
-    "reclusorio",
+    "sicop",
     "logs"
   ],
   "timezone": "browser",

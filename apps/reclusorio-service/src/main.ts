@@ -19,7 +19,7 @@ async function bootstrap() {
   configureApp(app, {
     serviceName: 'reclusorio-service',
     description:
-      'Dominio del reclusorio: personas, elementos, actividades, incidencias, archivos y catálogos',
+      'Dominio de SICOP: personas, elementos, actividades, incidencias, archivos y catálogos',
   });
 
   const port = Number(process.env.RECLUSORIO_PORT ?? 3010);

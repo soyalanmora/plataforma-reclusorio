@@ -1,4 +1,4 @@
-# Loki de producción (Swarm): un solo nodo, almacenamiento en disco local
+# Loki 3 (Swarm y desarrollo): un solo nodo, almacenamiento en disco local
 # (volumen loki_data) y retención configurable con LOKI_RETENTION (por
 # defecto 2160h = 90 días). Se arranca con -config.expand-env=true.
 auth_enabled: false
@@ -36,6 +36,10 @@ limits_config:
   max_line_size: 256kb
   reject_old_samples: true
   reject_old_samples_max_age: 168h
+  # Loki 3 activa "structured metadata", que exige el esquema v13. Se deja
+  # apagado para conservar el esquema v12 y leer los logs ya guardados sin
+  # migrarlos (opción documentada en la guía de actualización de Loki 3).
+  allow_structured_metadata: false
 
 compactor:
   working_directory: /loki/compactor
