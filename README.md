@@ -73,7 +73,7 @@ jamás: el superusuario se siembra con una contraseña fuerte propia.
 ### Comandos útiles
 
 ```bash
-pnpm docker:dev                      # TODO en Docker (11 servicios, pesado)
+pnpm docker:dev                      # TODO en Docker (los 5 servicios de SICOP + infra)
 pnpm infra:up && pnpm serve          # alternativa: infra Docker + servicios en host
 npx nx build reclusorio-web          # build de producción del front
 npx nx build|test <servicio>         # por servicio; pnpm lint para todo
