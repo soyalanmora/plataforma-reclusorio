@@ -2,6 +2,21 @@
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.1.3.
 
+## Marca SICOP
+
+Logos oficiales en `public/branding/` (SVG con el lienzo recortado al contenido):
+
+| Archivo | Uso |
+|---|---|
+| `sicop-horizontal-blanco.svg` | Fondos oscuros: sidebar, login en móvil, cambio de contraseña |
+| `sicop-vertical-blanco.svg` | Fondos oscuros: panel de identidad del login |
+| `sicop-horizontal-color.svg` / `sicop-vertical-color.svg` | Fondos claros (documentos, impresos) |
+
+Colores de marca: marino `#193874` y turquesa `#06D6CF`. La interfaz es oscura, así que en
+pantalla va siempre la versión blanca. `favicon.svg` y `favicon.ico` usan el isotipo blanco sobre
+marino; si se reemplazan, cambia el `?v=` de su `<link>` en `src/index.html` (nginx los guarda
+en caché 30 días como inmutables).
+
 ## Development server
 
 ### Mapbox local
