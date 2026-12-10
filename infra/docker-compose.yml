@@ -139,7 +139,7 @@ services:
     networks: [icms]
 
   # ------------------------------------------------------------------
-  # Observabilidad: Prometheus + Grafana + Loki + Promtail
+  # Observabilidad: Prometheus + Grafana + Loki + Alloy
   # ------------------------------------------------------------------
   prometheus:
     image: prom/prometheus:latest
@@ -164,26 +164,43 @@ services:
       - '4317:4317' # OTLP gRPC
     networks: [icms]
 
+  # Logs: Alloy recoge la salida de los contenedores de esta plataforma,
+  # Loki la guarda (LOKI_RETENTION, 90 días) y Grafana la muestra con el
+  # dashboard Trazabilidad. Misma configuración y versiones que en Swarm.
   loki:
-    image: grafana/loki:2.9.0
+    image: grafana/loki:${LOKI_VERSION:-3.7.8}
     container_name: icms-loki
-    command: -config.file=/etc/loki/local-config.yaml
+    command: ['-config.file=/etc/loki/config.yml', '-config.expand-env=true']
+    environment:
+      LOKI_RETENTION: ${LOKI_RETENTION:-2160h}
     ports:
       - '3100:3100'
+    volumes:
+      - ./loki/config.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki
     networks: [icms]
 
-  promtail:
-    image: grafana/promtail:2.9.0
-    container_name: icms-promtail
-    command: -config.file=/etc/promtail/config.yml
+  # Grafana Alloy: recolector oficial de Grafana Labs (sucesor de Promtail,
+  # que llegó a fin de vida el 2 de marzo de 2026). UI de depuración en :12345.
+  alloy:
+    image: grafana/alloy:${ALLOY_VERSION:-v1.20.1}
+    container_name: icms-alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    ports:
+      - '12345:12345'
     volumes:
-      - ./promtail/config.yml:/etc/promtail/config.yml:ro
-      - /var/log:/var/log:ro
+      - ./alloy/config.compose.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
     depends_on: [loki]
     networks: [icms]
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:${GRAFANA_VERSION:-13.2.3}
     container_name: icms-grafana
     ports:
       - '3200:3000' # evita colisión con los puertos de servicio (3000-3009)
@@ -191,11 +208,71 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin
       GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/trazabilidad.json
+      # Clave del usuario de solo lectura de auditoría y bitácora.
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana_lector_dev}
     volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      # Dashboards (Trazabilidad, Auditoría, Bitácora): los mismos archivos que usa Swarm.
+      - ./grafana/provisioning-swarm/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./grafana/provisioning-swarm/dashboards:/etc/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     depends_on: [prometheus, loki]
     networks: [icms]
+
+  # Crea el usuario de SOLO LECTURA (grafana_lector) con el que Grafana lee la
+  # auditoría y la bitácora. Idempotente; espera a que existan las tablas.
+  grafana-lector-setup:
+    image: ${POSTGRES_IMAGE:-bitnami/postgresql:latest}
+    container_name: icms-grafana-lector-setup
+    entrypoint: ['bash', '/scripts/grafana-lector.sh']
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-icms}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana_lector_dev}
+    volumes:
+      - ./postgres/grafana-lector.sh:/scripts/grafana-lector.sh:ro
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    restart: on-failure
+    networks: [icms]
+
+  # Archivo cifrado de logs (P14, docs/ARCHIVO-LOGS.md). OPCIONAL: solo
+  # arranca con `--profile archivo-logs`, así el desarrollo diario no necesita
+  # las llaves del bucket. Prefijo propio (sicop/logs-dev) para no mezclarse nunca
+  # con producción.
+  log-archiver:
+    profiles: [archivo-logs]
+    build: ./log-archiver
+    image: icms/log-archiver:latest
+    container_name: icms-log-archiver
+    environment:
+      LOKI_URL: http://loki:3100
+      ARCHIVE_S3_ENDPOINT: ${LOG_ARCHIVE_S3_ENDPOINT:-https://usc1.contabostorage.com}
+      ARCHIVE_S3_BUCKET: ${LOG_ARCHIVE_S3_BUCKET:-penal}
+      ARCHIVE_S3_PREFIX: ${LOG_ARCHIVE_S3_PREFIX_DEV:-sicop/logs-dev}
+      ARCHIVE_S3_ACCESS_KEY_FILE: /run/secrets/log_archive_s3_access_key
+      ARCHIVE_S3_SECRET_KEY_FILE: /run/secrets/log_archive_s3_secret_key
+      ARCHIVE_AGE_RECIPIENTS: ${LOG_ARCHIVE_AGE_RECIPIENTS:-}
+      ARCHIVE_RETENTION_DAYS: ${LOG_ARCHIVE_RETENTION_DAYS:-365}
+      ARCHIVE_CATCHUP_DAYS: ${LOG_ARCHIVE_CATCHUP_DAYS:-85}
+      ARCHIVE_HOUR: ${LOG_ARCHIVE_HOUR:-03:15}
+      ARCHIVE_TZ: ${LOG_ARCHIVE_TZ:-America/Mexico_City}
+    # Las llaves del bucket llegan como secretos (archivos en /run/secrets),
+    # no como variables visibles del contenedor.
+    secrets:
+      - log_archive_s3_access_key
+      - log_archive_s3_secret_key
+    depends_on: [loki]
+    networks: [icms]
+
+# Llaves del bucket de archivo: se toman de LOG_ARCHIVE_S3_ACCESS_KEY y
+# LOG_ARCHIVE_S3_SECRET_KEY del entorno / .env (nunca en este archivo).
+secrets:
+  log_archive_s3_access_key:
+    environment: LOG_ARCHIVE_S3_ACCESS_KEY
+  log_archive_s3_secret_key:
+    environment: LOG_ARCHIVE_S3_SECRET_KEY
 
 networks:
   icms:
@@ -208,3 +285,5 @@ volumes:
   rabbitmq_data:
   minio_data:
   grafana_data:
+  loki_data:
+  alloy_data:

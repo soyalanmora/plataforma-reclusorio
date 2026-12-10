@@ -1,5 +1,5 @@
 # =====================================================================
-# ICMS · Reclusorio — stack de PRODUCCIÓN para Docker Swarm
+# ICMS · SICOP — stack de PRODUCCIÓN para Docker Swarm
 #
 #   ./scripts/deploy-swarm.sh          # build + deploy en un paso
 #
@@ -14,10 +14,12 @@
 #    restart_policy (los servicios reintentan hasta que la infra responda).
 #  - Único punto publicado al exterior: reclusorio-web (80/443). El resto
 #    vive en la red overlay interna.
-#  - Solo los 5 servicios que usa el reclusorio + su infra (el resto de la
+#  - Solo los 5 servicios que usa SICOP + su infra (el resto de la
 #    plataforma base no participa hoy; añadirlos = copiar un bloque).
-#  - Logs: Promtail (uno por nodo) → Loki (retención LOKI_RETENTION) →
+#  - Logs: Alloy (uno por nodo) → Loki (retención LOKI_RETENTION) →
 #    Grafana en https://<servidor>/grafana/ (dashboard "Trazabilidad").
+#    log-archiver copia cada día los logs, cifrados, a un bucket externo
+#    donde se conservan 1 año (docs/ARCHIVO-LOGS.md).
 #    Docker además rota los logs locales de cada contenedor (x-logging).
 # =====================================================================
 
@@ -273,7 +275,7 @@ services:
   # Logs centralizados. Nada se publica al exterior: Grafana se sirve por
   # el nginx de reclusorio-web en /grafana/ con su propio login.
   loki:
-    image: grafana/loki:${LOKI_VERSION:-2.9.10}
+    image: grafana/loki:${LOKI_VERSION:-3.7.8}
     command: ['-config.file=/etc/loki/config.yml', '-config.expand-env=true']
     environment:
       LOKI_RETENTION: ${LOKI_RETENTION:-2160h}
@@ -282,26 +284,29 @@ services:
         target: /etc/loki/config.yml
     volumes:
       - loki_data:/loki
-    healthcheck:
-      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3100/ready || exit 1']
-      interval: 20s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
+    # Sin healthcheck: la imagen de Loki 3 es distroless (sin shell ni wget) y
+    # el binario no trae comando de salud. Si el proceso cae, restart_policy
+    # lo levanta.
     networks: [icms]
     logging: *logging-default
     deploy: *deploy-stateful
 
-  # Uno por nodo: lee por la API de Docker los contenedores del stack.
-  promtail:
-    image: grafana/promtail:${LOKI_VERSION:-2.9.10}
-    command: ['-config.file=/etc/promtail/config.yml']
+  # Grafana Alloy (sucesor oficial de Promtail, que llegó a fin de vida el
+  # 2 de marzo de 2026). Uno por nodo: lee por la API de Docker los
+  # contenedores del stack y manda su salida a Loki.
+  alloy:
+    image: grafana/alloy:${ALLOY_VERSION:-v1.20.1}
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
     configs:
-      - source: promtail-config
-        target: /etc/promtail/config.yml
+      - source: alloy-config
+        target: /etc/alloy/config.alloy
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - promtail_positions:/var/lib/promtail
+      - alloy_data:/var/lib/alloy/data
     networks: [icms]
     logging: *logging-default
     deploy:
@@ -311,7 +316,7 @@ services:
         delay: 5s
 
   grafana:
-    image: grafana/grafana:${GRAFANA_VERSION:-11.2.2}
+    image: grafana/grafana:${GRAFANA_VERSION:-13.2.3}
     environment:
       GF_SERVER_ROOT_URL: '%(protocol)s://%(domain)s/grafana/'
       GF_SERVER_SERVE_FROM_SUB_PATH: 'true'
@@ -322,6 +327,8 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: 'false'
       GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/trazabilidad.json
+      # Usuario de SOLO LECTURA para auditoría y bitácora (grafana-lector-setup).
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?define GRAFANA_DB_PASSWORD en .env}
     configs:
       - source: grafana-datasources
         target: /etc/grafana/provisioning/datasources/datasources.yml
@@ -329,6 +336,10 @@ services:
         target: /etc/grafana/provisioning/dashboards/dashboards.yml
       - source: grafana-dashboard-trazabilidad
         target: /etc/grafana/dashboards/trazabilidad.json
+      - source: grafana-dashboard-auditoria
+        target: /etc/grafana/dashboards/auditoria.json
+      - source: grafana-dashboard-bitacora
+        target: /etc/grafana/dashboards/bitacora.json
     volumes:
       - grafana_data:/var/lib/grafana
     healthcheck:
@@ -340,6 +351,52 @@ services:
     networks: [icms]
     logging: *logging-default
     deploy: *deploy-stateful
+
+  # Crea el usuario de SOLO LECTURA (grafana_lector) con el que Grafana lee la
+  # auditoría y la bitácora. Idempotente (sirve con la BD ya existente del
+  # servidor); espera a que existan las tablas y termina.
+  grafana-lector-setup:
+    image: ${POSTGRES_IMAGE:-bitnami/postgresql:latest}
+    entrypoint: ['bash', '/scripts/grafana-lector.sh']
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-icms}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?define GRAFANA_DB_PASSWORD en .env}
+    configs:
+      - source: grafana-lector-script
+        target: /scripts/grafana-lector.sh
+    networks: [icms]
+    logging: *logging-default
+    deploy:
+      restart_policy:
+        condition: on-failure
+        delay: 30s
+
+  # Archivo a largo plazo (P14): cada madrugada copia a un bucket S3 externo
+  # los logs del día anterior, cifrados con la llave PÚBLICA age del custodio
+  # (el servidor no puede descifrarlos). Loki conserva 90 días para consulta;
+  # el bucket, LOG_ARCHIVE_RETENTION_DAYS. Ver docs/ARCHIVO-LOGS.md.
+  log-archiver:
+    image: icms/log-archiver:${IMAGE_TAG:-latest}
+    environment:
+      LOKI_URL: http://loki:3100
+      ARCHIVE_S3_ENDPOINT: ${LOG_ARCHIVE_S3_ENDPOINT:?define LOG_ARCHIVE_S3_ENDPOINT en .env}
+      ARCHIVE_S3_BUCKET: ${LOG_ARCHIVE_S3_BUCKET:?define LOG_ARCHIVE_S3_BUCKET en .env}
+      ARCHIVE_S3_PREFIX: ${LOG_ARCHIVE_S3_PREFIX:-sicop/logs}
+      ARCHIVE_S3_ACCESS_KEY_FILE: /run/secrets/log_archive_s3_access_key
+      ARCHIVE_S3_SECRET_KEY_FILE: /run/secrets/log_archive_s3_secret_key
+      ARCHIVE_AGE_RECIPIENTS: ${LOG_ARCHIVE_AGE_RECIPIENTS:?define LOG_ARCHIVE_AGE_RECIPIENTS en .env}
+      ARCHIVE_RETENTION_DAYS: ${LOG_ARCHIVE_RETENTION_DAYS:-365}
+      # Días hacia atrás que se recuperan si el archivador estuvo caído; debe
+      # ser menor que la retención de Loki (90 días).
+      ARCHIVE_CATCHUP_DAYS: ${LOG_ARCHIVE_CATCHUP_DAYS:-85}
+      ARCHIVE_HOUR: ${LOG_ARCHIVE_HOUR:-03:15}
+      ARCHIVE_TZ: ${LOG_ARCHIVE_TZ:-America/Mexico_City}
+    secrets:
+      - log_archive_s3_access_key
+      - log_archive_s3_secret_key
+    networks: [icms]
+    logging: *logging-default
+    deploy: *deploy-default
 
   # --------------------------- frontend ------------------------------
   # ÚNICO servicio publicado al exterior. nginx sirve la SPA y proxyea
@@ -370,14 +427,30 @@ configs:
     file: ./infra/postgres/initdb/01-create-databases.sql
   loki-config:
     file: ./infra/loki/config.yml
-  promtail-config:
-    file: ./infra/promtail/config.swarm.yml
+  alloy-config:
+    file: ./infra/alloy/config.swarm.alloy
+  grafana-lector-script:
+    file: ./infra/postgres/grafana-lector.sh
   grafana-datasources:
     file: ./infra/grafana/provisioning-swarm/datasources/datasources.yml
   grafana-dashboards-provider:
     file: ./infra/grafana/provisioning-swarm/dashboards/dashboards.yml
   grafana-dashboard-trazabilidad:
     file: ./infra/grafana/provisioning-swarm/dashboards/trazabilidad.json
+  grafana-dashboard-auditoria:
+    file: ./infra/grafana/provisioning-swarm/dashboards/auditoria.json
+  grafana-dashboard-bitacora:
+    file: ./infra/grafana/provisioning-swarm/dashboards/bitacora.json
+
+# Credenciales del bucket de archivo: se crean una vez con `docker secret
+# create` (ver docs/ARCHIVO-LOGS.md); nunca van en .env ni en el repo.
+secrets:
+  log_archive_s3_access_key:
+    external: true
+    name: reclusorio_log_archive_s3_access_key
+  log_archive_s3_secret_key:
+    external: true
+    name: reclusorio_log_archive_s3_secret_key
 
 networks:
   icms:
@@ -391,5 +464,5 @@ volumes:
   minio_data:
   web_certs:
   loki_data:
-  promtail_positions:
+  alloy_data:
   grafana_data:

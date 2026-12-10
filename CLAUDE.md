@@ -71,7 +71,13 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
   antes/después de cada cambio del dominio, escrita por `BitacoraSubscriber` en
   la misma transacción; `GET /bitacora` y `GET /audit` (auth) piden
   `auditoria:consultar`. Logs pino con `userId`/`username`/`correlationId`;
-  en Swarm van a Loki y se ven en Grafana (`/grafana/`).
+  Grafana Alloy (Promtail llegó a EOL) los manda a Loki 3 (90 días) y se ven
+  en Grafana 13 (`/grafana/`): dashboards Trazabilidad, Auditoría y Bitácora
+  (estos dos leen PostgreSQL con `grafana_lector`, solo SELECT, réplica);
+  `log-archiver` (P14) los copia a diario, cifrados con age, al bucket
+  externo `penal` (1 año) — `docs/ARCHIVO-LOGS.md`. En `pnpm docker:dev`
+  también: Grafana :3200 (admin/admin) y archivador opcional
+  (`--profile archivo-logs`, carpeta `sicop/logs-dev`).
 - Alta y restablecimiento de contraseña dejan `must_change_password=true`:
   el JWT lleva `mustChangePassword` y el `JwtAuthGuard` responde 403
   `PASSWORD_CHANGE_REQUIRED` salvo en rutas `@AllowPendingPasswordChange()`;

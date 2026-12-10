@@ -51,3 +51,9 @@ infra/**/data/
 # Python (scripts de tools/)
 __pycache__/
 *.pyc
+
+# Llaves del archivo de logs (la privada NUNCA va al repo)
+*.key
+*.key.age
+sicop-llave-logs/
+logs-restaurados/

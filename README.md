@@ -130,13 +130,22 @@ script (Swarm actualiza sin downtime con `order: start-first`).
 - Ambas requieren el permiso `auditoria:consultar` (módulo "Auditoría y
   bitácora" en `/usuarios`).
 - **Logs de peticiones**: cada línea JSON trae `userId`, `username` y
-  `correlationId`. En Swarm, Promtail los manda a Loki (retención
+  `correlationId`. En Swarm, Grafana Alloy los manda a Loki (retención
   `LOKI_RETENTION`, 90 días por defecto) y se consultan en
   **https://<servidor>/grafana/** (usuario `GRAFANA_ADMIN_USER`, contraseña
   `GRAFANA_ADMIN_PASSWORD` del `.env`), dashboard **Trazabilidad**: filtros
   por servicio, usuario, correlation ID y ruta. Con el `correlationId` que
   devuelve cualquier respuesta o error se sigue una petición por todos los
   servicios.
+- **Auditoría y bitácora en Grafana**: dashboards **Auditoría de seguridad** y
+  **Bitácora del dominio** (antes/después, filtro por `correlationId`). Grafana
+  lee de la réplica con el usuario `grafana_lector` (contraseña
+  `GRAFANA_DB_PASSWORD`), que solo puede hacer SELECT sobre esas tablas y sobre
+  `users(id, username, nombre)`; lo crea `infra/postgres/grafana-lector.sh`.
+- **Archivo cifrado de logs**: el servicio `log-archiver` copia cada día los
+  logs del día anterior, cifrados con la llave pública del custodio, a un
+  bucket S3 externo donde se conservan 1 año
+  ([docs/ARCHIVO-LOGS.md](docs/ARCHIVO-LOGS.md)).
 
 > Alternativa sin Swarm: `docker compose -f docker-compose.prod.yml up -d`
 > levanta lo mismo (más los servicios base de la plataforma) en un solo host.

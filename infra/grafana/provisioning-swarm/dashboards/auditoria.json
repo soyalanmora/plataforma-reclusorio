@@ -1,0 +1,410 @@
+{
+  "uid": "auditoria-sicop",
+  "title": "Auditoría de seguridad",
+  "description": "Auditoría de seguridad de auth-service: inicios de sesión, cuentas, contraseñas, permisos y sesiones.",
+  "tags": [
+    "sicop",
+    "auditoria"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "editable": false,
+  "templating": {
+    "list": [
+      {
+        "name": "accion",
+        "label": "Acción",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "pg-auditoria"
+        },
+        "query": "SELECT DISTINCT action FROM security_audit_logs ORDER BY 1",
+        "definition": "SELECT DISTINCT action FROM security_audit_logs ORDER BY 1",
+        "includeAll": true,
+        "multi": true,
+        "allValue": "__todos__",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "usuario",
+        "label": "Usuario",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Logins exitosos",
+      "description": "Inicios de sesión correctos en el periodo.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-auditoria"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-auditoria"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM security_audit_logs a LEFT JOIN users u ON u.id::text = a.user_id WHERE $__timeFilter(a.created_at) AND ('__todos__' IN (${accion:sqlstring}) OR a.action IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR u.username ILIKE '%' || ${usuario:sqlstring} || '%' OR a.outcome ILIKE '%' || ${usuario:sqlstring} || '%') AND a.action = 'login' AND a.outcome = 'exitoso'",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Logins fallidos",
+      "description": "Intentos con usuario o contraseña incorrectos. No registran qué usuario se intentó.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-auditoria"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-auditoria"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM security_audit_logs a LEFT JOIN users u ON u.id::text = a.user_id WHERE $__timeFilter(a.created_at) AND ('__todos__' IN (${accion:sqlstring}) OR a.action IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR u.username ILIKE '%' || ${usuario:sqlstring} || '%' OR a.outcome ILIKE '%' || ${usuario:sqlstring} || '%') AND a.action = 'login' AND a.outcome = 'fallido'",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Cambios a cuentas",
+      "description": "Altas, modificaciones, permisos y contraseñas.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-auditoria"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-auditoria"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM security_audit_logs a LEFT JOIN users u ON u.id::text = a.user_id WHERE $__timeFilter(a.created_at) AND ('__todos__' IN (${accion:sqlstring}) OR a.action IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR u.username ILIKE '%' || ${usuario:sqlstring} || '%' OR a.outcome ILIKE '%' || ${usuario:sqlstring} || '%') AND (a.action LIKE 'usuario.%' OR a.action LIKE 'password.%')",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Sesiones revocadas",
+      "description": "Sesiones cerradas por un administrador o por cambio de permisos.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-auditoria"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-auditoria"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM security_audit_logs a LEFT JOIN users u ON u.id::text = a.user_id WHERE $__timeFilter(a.created_at) AND ('__todos__' IN (${accion:sqlstring}) OR a.action IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR u.username ILIKE '%' || ${usuario:sqlstring} || '%' OR a.outcome ILIKE '%' || ${usuario:sqlstring} || '%') AND a.action = 'sesion.revocada'",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Eventos por acción",
+      "description": "Cuántos eventos de cada tipo hubo en el tiempo.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-auditoria"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-auditoria"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(a.created_at, $__interval), a.action AS metric, count(*) AS value FROM security_audit_logs a LEFT JOIN users u ON u.id::text = a.user_id WHERE $__timeFilter(a.created_at) AND ('__todos__' IN (${accion:sqlstring}) OR a.action IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR u.username ILIKE '%' || ${usuario:sqlstring} || '%' OR a.outcome ILIKE '%' || ${usuario:sqlstring} || '%') GROUP BY 1, 2 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Eventos de seguridad",
+      "description": "Cada evento de seguridad. En altas y cambios de usuario, \"Resultado\" es la cuenta afectada. Nunca incluye contraseñas.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-auditoria"
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-auditoria"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT a.created_at AS \"Fecha\", COALESCE(u.username, a.user_id, '(desconocido)') AS \"Quién\", u.nombre AS \"Nombre\", a.action AS \"Acción\", a.outcome AS \"Resultado / cuenta afectada\", a.ip_address AS \"IP\", a.metadata::text AS \"Detalle\" FROM security_audit_logs a LEFT JOIN users u ON u.id::text = a.user_id WHERE $__timeFilter(a.created_at) AND ('__todos__' IN (${accion:sqlstring}) OR a.action IN (${accion:sqlstring})) AND (${usuario:sqlstring} = '' OR u.username ILIKE '%' || ${usuario:sqlstring} || '%' OR a.outcome ILIKE '%' || ${usuario:sqlstring} || '%') ORDER BY a.created_at DESC LIMIT 1000",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "inspect": true,
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fecha"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Quién"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Acción"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "IP"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "links": [
+    {
+      "title": "Trazabilidad (logs)",
+      "type": "link",
+      "url": "/d/trazabilidad-sicop/trazabilidad",
+      "targetBlank": false
+    }
+  ]
+}
