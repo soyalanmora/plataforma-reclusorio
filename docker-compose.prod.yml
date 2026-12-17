@@ -15,6 +15,9 @@
 #  - Proyecto "reclusorio": contenedores reclusorio-<servicio>-1 y volúmenes
 #    reclusorio_<volumen> (los mismos nombres que usaba el stack de Swarm,
 #    así un servidor que venga de Swarm conserva sus datos).
+#  - PostgreSQL: los servicios leen y escriben en el primario; la réplica
+#    solo atiende reportes y consultas pesadas (consultarEnReplica en
+#    @icms/database) y los dashboards de auditoría y bitácora de Grafana.
 #  - Logs: Alloy → Loki (retención LOKI_RETENTION) → Grafana en
 #    https://<servidor>/grafana/ (dashboard "Trazabilidad"). log-archiver
 #    copia cada día los logs, cifrados, a un bucket externo donde se
@@ -102,7 +105,7 @@ services:
     networks: [icms]
     logging: *logging-default
 
-  # Réplica de lectura (streaming): reportes y dashboards de Grafana.
+  # Réplica de lectura (streaming): reportes, consultas pesadas y Grafana.
   postgres-replica:
     image: ${POSTGRES_IMAGE:-bitnami/postgresql:latest}
     restart: unless-stopped

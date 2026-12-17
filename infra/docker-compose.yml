@@ -35,7 +35,8 @@ services:
     networks: [icms]
 
   # ------------------------------------------------------------------
-  # PostgreSQL réplica de lectura (usada por reporting-service)
+  # PostgreSQL réplica de lectura: SOLO reportes y consultas pesadas
+  # (consultarEnReplica en @icms/database) y los dashboards de Grafana.
   # ------------------------------------------------------------------
   postgres-replica:
     image: ${POSTGRES_IMAGE:-bitnami/postgresql:latest}

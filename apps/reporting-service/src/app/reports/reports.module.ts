@@ -4,6 +4,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { Response } from 'express';
 import { ApiResponse } from '@icms/common';
+import { consultarEnReplica } from '@icms/database';
 import { Exporters, ExportFormat } from './exporters';
 
 /**
@@ -18,13 +19,8 @@ export class ReportsService {
   ) {}
 
   /** Ejecuta una consulta forzando la réplica de lectura. */
-  async runReadQuery<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
-    const runner = this.dataSource.createQueryRunner('slave');
-    try {
-      return (await runner.query(sql, params)) as T[];
-    } finally {
-      await runner.release();
-    }
+  runReadQuery<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    return consultarEnReplica(this.dataSource, (db) => db.query(sql, params) as Promise<T[]>);
   }
 
   async export(rows: Record<string, unknown>[], format: ExportFormat) {

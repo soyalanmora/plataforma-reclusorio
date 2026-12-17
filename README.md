@@ -161,6 +161,15 @@ llaves del bucket en `./secrets/` (los secretos de Swarm no se pueden leer).
   bucket S3 externo donde se conservan 1 año
   ([docs/ARCHIVO-LOGS.md](docs/ARCHIVO-LOGS.md)).
 
+### Base de datos: primario y réplica
+
+Todos los servicios leen y escriben en el **primario**, así cada pantalla ve
+al instante lo que se acaba de guardar. La **réplica** (streaming) solo atiende
+reportes y consultas pesadas, pedidas explícitamente con `consultarEnReplica()`
+de `@icms/database`: el reporte consolidado de actividades
+(`GET /reportes/actividades`), la población por centro del dashboard y el mapa
+(`GET /ingresos-egresos/poblacion-por-centro`), los reportes de
+`reporting-service` y los dashboards de auditoría y bitácora de Grafana.
 
 ## Arquitectura
 
@@ -189,7 +198,8 @@ llaves del bucket en `./secrets/` (los secretos de Swarm no se pueden leer).
 | resto (`configuration`, `core-domain`, `reporting`, `integration`, `file`, `scheduler`) | 3002–3008 | Servicios de la plataforma base; no participan en el flujo de SICOP hoy. |
 
 Librerías compartidas en `libs/` (`@icms/*`): errores RFC 9457
-(`application/problem+json`), guards de permisos, TypeORM con réplica,
+(`application/problem+json`), guards de permisos, TypeORM (primario +
+réplica solo para reportes),
 mensajería RabbitMQ (outbox/inbox), idempotencia, paginación estándar.
 Swagger de cada servicio en `/api/docs`; rutas de negocio bajo `/api/v1/...`.
 

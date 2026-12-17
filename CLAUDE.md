@@ -45,6 +45,11 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
   `reclusorio`, `./scripts/deploy.sh`); Swarm se retiró el 17/12/2026. Solo
   80/443 publicados (nginx de `reclusorio-web`); llaves del bucket de logs en
   `./secrets/` (fuera de git).
+- **BD: todo al primario** (`defaultMode: 'master'` en `@icms/database`). La
+  réplica SOLO para reportes y consultas pesadas, pedida explícitamente con
+  `consultarEnReplica(dataSource, db => ...)`; hoy: `GET /reportes/actividades`,
+  `GET /ingresos-egresos/poblacion-por-centro`, `reporting-service` y los
+  dashboards de Grafana. No usarla para leer lo recién escrito.
 - `apps/reclusorio-service` (:3010, BD `reclusorio`) — TODO el dominio.
 - `apps/auth-service` (:3001, BD `icms_auth`) — login/refresh/sesiones Redis/
   auditoría/JWKS. Access token RS256 10m; sesión/refresh 30m (RF-SES-002).

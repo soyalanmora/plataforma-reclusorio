@@ -20,9 +20,10 @@ export interface DatabaseModuleOptions {
 }
 
 /**
- * Módulo de base de datos con **replicación**: las escrituras van al primary y
- * las lecturas se reparten a la réplica. `reporting-service` se beneficia
- * directamente consumiendo la réplica de lectura.
+ * Módulo de base de datos con **replicación**. TODO va al primario (escrituras
+ * y lecturas: `defaultMode: 'master'`), así cada pantalla ve al instante lo que
+ * se acaba de guardar. La réplica queda solo para reportes y consultas pesadas,
+ * y se pide explícitamente con `consultarEnReplica()` (./replica.ts).
  */
 @Module({})
 export class DatabaseModule {
@@ -52,6 +53,9 @@ export class DatabaseModule {
                   database: options.database,
                 },
               ],
+              // Sin esto TypeORM manda a la réplica todo find()/QueryBuilder y
+              // una lectura justo después de guardar puede no ver el cambio.
+              defaultMode: 'master' as const,
             },
             entities: options.entities,
             // synchronize SOLO en desarrollo; en producción se usan migraciones

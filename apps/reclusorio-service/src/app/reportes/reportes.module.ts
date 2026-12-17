@@ -1,9 +1,10 @@
 import { Controller, Get, Injectable, Module, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { IsDateString, IsIn, IsOptional } from 'class-validator';
 import { RequirePermissions } from '@icms/auth';
+import { consultarEnReplica } from '@icms/database';
 
 export const MODULOS_REPORTE = [
   'ingresos-egresos',
@@ -46,13 +47,18 @@ const NOMBRE_PERSONA = `TRIM(CONCAT_WS(' ', p."primerNombre", p."apellidoPaterno
 export class ReportesService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-  async actividades(query: ReporteQuery): Promise<FilaReporte[]> {
+  /** Corre en la réplica de lectura: es un reporte (ver consultarEnReplica). */
+  actividades(query: ReporteQuery): Promise<FilaReporte[]> {
+    return consultarEnReplica(this.dataSource, (db) => this.consultarActividades(db, query));
+  }
+
+  private async consultarActividades(db: EntityManager, query: ReporteQuery): Promise<FilaReporte[]> {
     const params = [query.desde, query.hasta];
     const filas: FilaReporte[] = [];
     const incluir = (m: ModuloReporte) => !query.modulo || query.modulo === m;
 
     if (incluir('ingresos-egresos')) {
-      const rows = await this.dataSource.query(
+      const rows = await db.query(
         `SELECT r."idIngresoEgreso" AS id, r.fecha, r."estadoRevision",
                 r."idPersona", ${NOMBRE_PERSONA} AS persona,
                 t.nombre AS tipo, c.nombre AS centro, d.nombre AS delito,
@@ -75,7 +81,7 @@ export class ReportesService {
     }
 
     if (incluir('movimientos')) {
-      const rows = await this.dataSource.query(
+      const rows = await db.query(
         `SELECT r."idMovimiento" AS id, r.fecha, r."estadoRevision",
                 r."idPersona", ${NOMBRE_PERSONA} AS persona,
                 t.nombre AS tipo, m.nombre AS motivo,
@@ -99,7 +105,7 @@ export class ReportesService {
     }
 
     if (incluir('audiencias')) {
-      const rows = await this.dataSource.query(
+      const rows = await db.query(
         `SELECT r."idAudiencia" AS id, r.fecha, r."estadoRevision",
                 r."idPersona", ${NOMBRE_PERSONA} AS persona,
                 ta.nombre AS tipo, j.nombre AS juzgado, jj.nombre AS juez,
@@ -131,7 +137,7 @@ export class ReportesService {
     }
 
     if (incluir('traslados')) {
-      const rows = await this.dataSource.query(
+      const rows = await db.query(
         `SELECT r."idTraslado" AS id, r.fecha, r."estadoRevision",
                 r."idPersona", ${NOMBRE_PERSONA} AS persona,
                 t.nombre AS tipo, d.nombre AS destino, e.nombre AS estatus,
@@ -154,7 +160,7 @@ export class ReportesService {
     }
 
     if (incluir('incidencias')) {
-      const rows = await this.dataSource.query(
+      const rows = await db.query(
         `SELECT r."idIncidencia" AS id, r.fecha, r."estadoRevision",
                 NULL AS "idPersona", NULL AS persona,
                 t.nombre AS tipo, c.nombre AS centro,
