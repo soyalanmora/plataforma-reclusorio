@@ -35,7 +35,7 @@ Los patrones transversales ya resueltos por la base cubren directamente: UUID (R
 7. **Semillas completas** (RF-CAT-007): seeds idempotentes con TODOS los valores del modelo, sin abreviar.
 8. **Edad calculada** (RF-GEN-008): nunca se persiste; se expone calculada en las respuestas.
 9. **Despliegue con Docker Compose** (indicación directa del equipo, 17/12/2026): producción deja Docker Swarm y corre con `docker-compose.prod.yml` (proyecto `reclusorio`, un solo servidor) vía `./scripts/deploy.sh`. Mismos servicios, volúmenes (`reclusorio_*`) y único puerto publicado (80/443) que el stack anterior.
-10. **Réplica solo para reportes** (indicación directa del equipo, 17/12/2026): todas las lecturas y escrituras van al primario (`replication.defaultMode: 'master'` en `@icms/database`), para que cada pantalla vea al instante lo recién guardado. La réplica se usa solo de forma explícita con `consultarEnReplica()`: reporte consolidado de actividades, población por centro (agregado de todo el histórico: dashboard y mapa), `reporting-service` y los dashboards de auditoría y bitácora de Grafana.
+10. **Réplica solo para reportes** (indicación directa del equipo, 17/12/2026): todas las lecturas y escrituras van al primario (`replication.defaultMode: 'master'` en `@icms/database`), para que cada pantalla vea al instante lo recién guardado. La réplica se usa solo de forma explícita con `consultarEnReplica()`: reporte consolidado de actividades, `reporting-service` y los dashboards de auditoría y bitácora de Grafana. La población por centro (dashboard y mapa) lee del primario por indicación del equipo (17/12/2026), para reflejar al instante cada ingreso o libertad.
 
 ## 3. Fases (siguiendo la secuencia recomendada §23)
 

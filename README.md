@@ -167,9 +167,10 @@ Todos los servicios leen y escriben en el **primario**, así cada pantalla ve
 al instante lo que se acaba de guardar. La **réplica** (streaming) solo atiende
 reportes y consultas pesadas, pedidas explícitamente con `consultarEnReplica()`
 de `@icms/database`: el reporte consolidado de actividades
-(`GET /reportes/actividades`), la población por centro del dashboard y el mapa
-(`GET /ingresos-egresos/poblacion-por-centro`), los reportes de
-`reporting-service` y los dashboards de auditoría y bitácora de Grafana.
+(`GET /reportes/actividades`), los reportes de `reporting-service` y los
+dashboards de auditoría y bitácora de Grafana. La población por centro del
+dashboard y el mapa lee del primario para reflejar al instante cada ingreso
+o libertad.
 
 ## Arquitectura
 

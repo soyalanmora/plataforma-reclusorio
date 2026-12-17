@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { IsDateString, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
-import { consultarEnReplica, DatabaseModule } from '@icms/database';
+import { DatabaseModule } from '@icms/database';
 import { EntityNotFoundException } from '@icms/common';
 import { RequirePermissions } from '@icms/auth';
 import { IngresoEgreso, Movimiento } from '../entities/actividades.entities';
@@ -80,8 +80,8 @@ export class IngresosEgresosService {
    * LIBERTAD posterior la saca del conteo. Devuelve por centro el total y los
    * datos más relevantes de cada persona (la edad SIEMPRE calculada).
    *
-   * Agregado sobre TODO el histórico de ingresos/egresos (dashboard y mapa):
-   * corre en la réplica de lectura para no cargar al primario.
+   * Lee del PRIMARIO (decisión del equipo 17/12/2026): el dashboard y el mapa
+   * deben reflejar al instante un ingreso o una libertad recién capturados.
    */
   async poblacionPorCentro() {
     const filas: Array<{
@@ -95,7 +95,7 @@ export class IngresosEgresosService {
       curp?: string;
       fechaNacimiento?: string;
       delito?: string;
-    }> = await consultarEnReplica(this.repo.manager.connection, (db) => db.query(`
+    }> = await this.repo.query(`
       SELECT u."idCentroPenitenciario", u."idPersona", u.fecha,
              p."primerNombre", p."apellidoPaterno", p."apellidoMaterno",
              p.alias, p.curp, p."fechaNacimiento", d.nombre AS delito
@@ -109,7 +109,7 @@ export class IngresosEgresosService {
       JOIN personas p ON p."idPersona" = u."idPersona"
       LEFT JOIN delitos d ON d."idDelito" = u."idDelito"
       ORDER BY u."idCentroPenitenciario", u.fecha DESC
-    `));
+    `);
 
     const porCentro = new Map<
       string,
