@@ -8,7 +8,7 @@ datasources:
     isDefault: true
 
   - name: Loki
-    # uid fijo: el dashboard Trazabilidad lo referencia (igual que en Swarm).
+    # uid fijo: el dashboard Trazabilidad lo referencia (igual que en producción).
     uid: loki
     type: loki
     access: proxy

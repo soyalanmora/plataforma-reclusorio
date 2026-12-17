@@ -41,6 +41,10 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
 
 ## Arquitectura (lo esencial)
 
+- **Producción = Docker Compose** (`docker-compose.prod.yml`, proyecto
+  `reclusorio`, `./scripts/deploy.sh`); Swarm se retiró el 17/12/2026. Solo
+  80/443 publicados (nginx de `reclusorio-web`); llaves del bucket de logs en
+  `./secrets/` (fuera de git).
 - `apps/reclusorio-service` (:3010, BD `reclusorio`) — TODO el dominio.
 - `apps/auth-service` (:3001, BD `icms_auth`) — login/refresh/sesiones Redis/
   auditoría/JWKS. Access token RS256 10m; sesión/refresh 30m (RF-SES-002).
@@ -88,6 +92,7 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
 ```bash
 pnpm docker:dev            # infra + servicios (hot-reload) — Docker Desktop ≥8GB
 pnpm infra:up && pnpm serve  # alternativa: infra en docker, servicios en host
+./scripts/deploy.sh        # PRODUCCIÓN en el servidor (Docker Compose)
 npx nx build|test <svc>    # por servicio; pnpm lint para todo
 pnpm migration:generate -d apps/reclusorio-service/src/data-source.ts src/migrations/X
 ```

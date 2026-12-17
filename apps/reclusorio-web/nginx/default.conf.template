@@ -70,7 +70,7 @@ server {
 
     # Resolver interno de Docker con TTL corto: los upstreams se resuelven
     # por variable en cada petición, así nginx arranca aunque los servicios
-    # aún no existan y sigue funcionando si Swarm los reubica.
+    # aún no existan y sigue funcionando si Docker los recrea con otra IP.
     resolver 127.0.0.11 valid=10s;
 
     # Subida de archivos (expedientes) — el backend valida tamaño/tipo.

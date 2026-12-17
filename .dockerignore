@@ -12,6 +12,8 @@ coverage
 .env.*
 !.env.example
 !.env.docker.example
+# Llaves del bucket de logs (solo se montan en log-archiver como secretos)
+secrets
 docker-compose*.yml
 Dockerfile*
 .dockerignore

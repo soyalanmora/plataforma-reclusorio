@@ -166,7 +166,7 @@ services:
 
   # Logs: Alloy recoge la salida de los contenedores de esta plataforma,
   # Loki la guarda (LOKI_RETENTION, 90 días) y Grafana la muestra con el
-  # dashboard Trazabilidad. Misma configuración y versiones que en Swarm.
+  # dashboard Trazabilidad. Misma configuración y versiones que en producción.
   loki:
     image: grafana/loki:${LOKI_VERSION:-3.7.8}
     container_name: icms-loki
@@ -213,9 +213,9 @@ services:
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana_lector_dev}
     volumes:
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
-      # Dashboards (Trazabilidad, Auditoría, Bitácora): los mismos archivos que usa Swarm.
-      - ./grafana/provisioning-swarm/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
-      - ./grafana/provisioning-swarm/dashboards:/etc/grafana/dashboards:ro
+      # Dashboards (Trazabilidad, Auditoría, Bitácora): los mismos archivos que producción.
+      - ./grafana/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     depends_on: [prometheus, loki]
     networks: [icms]

@@ -11,7 +11,7 @@ para que puedas trabajar en un microservicio sin descargar los demás.
 | `base-gateway-service` … `base-realtime-service` (10) | Cada microservicio, autocontenido, que instala `@c5desarrollos/shared` como dependencia. |
 
 El repo actual (`icms-platform`) queda como repo de **orquestación** (docker-compose,
-Swarm, infra, docs).
+infra, docs).
 
 ## Cómo se hace
 

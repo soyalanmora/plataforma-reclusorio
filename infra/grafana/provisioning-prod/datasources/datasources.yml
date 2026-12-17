@@ -1,4 +1,5 @@
-# Grafana de producción (Swarm): Loki (logs) + PostgreSQL (auditoría y bitácora).
+# Grafana de producción (docker-compose.prod.yml): Loki (logs) + PostgreSQL
+# (auditoría y bitácora).
 apiVersion: 1
 
 datasources:

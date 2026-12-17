@@ -84,20 +84,21 @@ pnpm migration:generate -d apps/reclusorio-service/src/data-source.ts src/migrat
 > `JWKS_URI=http://localhost:3001/.well-known/jwks.json` o los tokens RS256
 > se rechazan (en Docker ya viene en el compose).
 
-## Despliegue a producción (Docker Swarm)
+## Despliegue a producción (Docker Compose)
 
-Un solo comando en el servidor (requiere Docker con Swarm; lo inicializa solo
-si hace falta):
+Un solo comando en el servidor (requiere Docker con el plugin Compose v2):
 
 ```bash
 git clone <repo> && cd plataforma-reclusorio
-./scripts/deploy-swarm.sh
+./scripts/deploy.sh
 ```
 
 La primera corrida crea `.env` desde `.env.docker.example` y se detiene para
 que **cambies los secretos** (`JWT_SECRET`, `POSTGRES_PASSWORD`,
-`RABBITMQ_PASSWORD`, `S3_ACCESS_KEY/SECRET_KEY`); la segunda construye las
-imágenes (5 servicios + frontend) y despliega el stack `reclusorio`.
+`RABBITMQ_PASSWORD`, `S3_ACCESS_KEY/SECRET_KEY`); también pide las llaves del
+bucket de logs en `./secrets/` ([docs/ARCHIVO-LOGS.md](docs/ARCHIVO-LOGS.md)).
+Después construye las imágenes (5 servicios + frontend + archivador) y
+levanta `docker-compose.prod.yml` como el proyecto de Compose `reclusorio`.
 
 Los mapas necesitan `MAPBOX_ACCESS_TOKEN=pk.*` en `.env`: el script genera con
 él `apps/reclusorio-web/public/mapbox-config.js` (fuera de Git) antes de
@@ -108,21 +109,29 @@ Qué queda corriendo:
 
 - **`reclusorio-web`** (nginx) — ÚNICO servicio expuesto (80→443). Sirve la
   SPA Angular y proxyea `/api` → gateway y `/socket.io` → realtime dentro de
-  la red overlay (mismo contrato que `proxy.conf.json` en dev). TLS con
-  certificado **autofirmado autogenerado** (sin dominio no hay Let's Encrypt);
-  con dominio/certificado real basta montarlo en `/etc/nginx/certs`.
+  la red interna de Docker (mismo contrato que `proxy.conf.json` en dev). TLS:
+  el servicio **`certbot`** emite y renueva el certificado de Let's Encrypt
+  para `ACME_DOMAINS` (o para la IP con `ACME_IP`) por el reto http-01; hasta
+  que lo emite, nginx arranca con un autofirmado. `SERVER_NAME` es el dominio
+  canónico: otros Host se redirigen a él.
 - Los 5 servicios de SICOP + postgres (primario y réplica), Redis,
   RabbitMQ y MinIO, sin puertos publicados al exterior.
 - Las BD (incluida `reclusorio`) se crean solas al inicializar postgres
-  (`infra/postgres/initdb`, entregado como `config` de Swarm); esquema y
+  (`infra/postgres/initdb`, montado en el contenedor); esquema y
   semillas de catálogo se generan al arrancar el servicio.
 
 Primer despliegue: sembrar el superusuario (`SEED_ADMIN_ENABLED=true`,
 `SEED_ADMIN_USERNAME` y una `SEED_ADMIN_PASSWORD` fuerte, nunca la de
 desarrollo) y crear al resto desde el módulo `/usuarios`. Ya no existe el
-registro público `POST /api/v1/auth/register`. Operación diaria: `docker stack ps reclusorio`,
-`docker service logs reclusorio_<servicio>`; re-desplegar = volver a correr el
-script (Swarm actualiza sin downtime con `order: start-first`).
+registro público `POST /api/v1/auth/register`. Operación diaria:
+`docker compose -f docker-compose.prod.yml ps` y `... logs -f <servicio>`;
+re-desplegar = `git pull` y volver a correr el script (Compose solo recrea los
+contenedores que cambiaron; cada uno se reinicia con un corte de segundos).
+
+Servidor que venía del stack de Swarm: el script se detiene y pide
+`docker stack rm reclusorio`. Los volúmenes (`reclusorio_*`) se conservan y
+Compose los reutiliza con el mismo nombre; solo hay que volver a escribir las
+llaves del bucket en `./secrets/` (los secretos de Swarm no se pueden leer).
 
 ### Trazabilidad: quién hizo qué
 
@@ -135,7 +144,7 @@ script (Swarm actualiza sin downtime con `order: start-first`).
 - Ambas requieren el permiso `auditoria:consultar` (módulo "Auditoría y
   bitácora" en `/usuarios`).
 - **Logs de peticiones**: cada línea JSON trae `userId`, `username` y
-  `correlationId`. En Swarm, Grafana Alloy los manda a Loki (retención
+  `correlationId`. En producción, Grafana Alloy los manda a Loki (retención
   `LOKI_RETENTION`, 90 días por defecto) y se consultan en
   **https://<servidor>/grafana/** (usuario `GRAFANA_ADMIN_USER`, contraseña
   `GRAFANA_ADMIN_PASSWORD` del `.env`), dashboard **Trazabilidad**: filtros
@@ -152,8 +161,6 @@ script (Swarm actualiza sin downtime con `order: start-first`).
   bucket S3 externo donde se conservan 1 año
   ([docs/ARCHIVO-LOGS.md](docs/ARCHIVO-LOGS.md)).
 
-> Alternativa sin Swarm: `docker compose -f docker-compose.prod.yml up -d`
-> levanta lo mismo (más los servicios base de la plataforma) en un solo host.
 
 ## Arquitectura
 
@@ -214,6 +221,6 @@ libs/                     # núcleo compartido (@icms/*)
 infra/                    # docker-compose de infraestructura
 docs/                     # PLAN-SICOP.md · MATRIZ-RF-SICOP.md · guías
 docker-compose.dev.yml    # dev: infra + servicios con hot-reload
-docker-compose.prod.yml   # prod: imágenes compiladas
+docker-compose.prod.yml   # prod: SICOP con imágenes compiladas (scripts/deploy.sh)
 CLAUDE.md                 # contexto del proyecto para nuevas sesiones
 ```

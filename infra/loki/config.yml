@@ -1,4 +1,4 @@
-# Loki 3 (Swarm y desarrollo): un solo nodo, almacenamiento en disco local
+# Loki 3 (producción y desarrollo): un solo nodo, almacenamiento en disco local
 # (volumen loki_data) y retención configurable con LOKI_RETENTION (por
 # defecto 2160h = 90 días). Se arranca con -config.expand-env=true.
 auth_enabled: false

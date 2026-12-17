@@ -16,6 +16,8 @@ out-tsc/
 
 # Environment
 .env
+# Secretos de producción de Docker Compose (llaves del bucket de logs)
+/secrets/
 .env.local
 .env.*.local
 docker-compose.override.yml

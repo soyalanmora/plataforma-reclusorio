@@ -1,4 +1,4 @@
-// Grafana Alloy de desarrollo (Docker Compose). Igual que config.swarm.alloy,
+// Grafana Alloy de desarrollo (Docker Compose). Igual que config.prod.alloy,
 // pero descubre los contenedores de los proyectos de Compose de esta
 // plataforma: "icms-dev" (pnpm docker:dev) e "icms-platform" (pnpm infra:up).
 // Los de otros proyectos de la máquina se ignoran. Agrega stack="reclusorio"

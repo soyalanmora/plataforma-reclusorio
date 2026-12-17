@@ -27,7 +27,7 @@ import { UPSTREAM_ROUTES, resolveTarget } from './routes.config';
     RedisModule,
     JwtModule.register({}),
     // Rate limiting respaldado en Redis: el límite es GLOBAL entre todas las
-    // réplicas del gateway (indispensable para balanceo de carga / Swarm).
+    // instancias del gateway (indispensable si se balancea la carga).
     ThrottlerModule.forRootAsync({
       inject: [ConfigService, REDIS_CLIENT],
       useFactory: (config: ConfigService, redis: Redis) => ({

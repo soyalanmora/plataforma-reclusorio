@@ -1,16 +1,28 @@
 # =====================================================================
-# ICMS · Entorno de PRODUCCIÓN en Docker (infra + 10 imágenes compiladas)
-#   docker compose -f docker-compose.prod.yml build
-#   docker compose -f docker-compose.prod.yml up -d
-# Imágenes esbeltas (node slim + solo deps de producción), sin montaje de código.
-# Los secretos se toman del entorno/.env (ver .env.docker.example).
+# SICOP — PRODUCCIÓN con Docker Compose (un solo servidor)
+#
+#   ./scripts/deploy.sh                # valida .env y secretos, build + up
+#
+# o manualmente (desde la raíz del repo, con .env ya editado):
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Notas:
+#  - Solo los 5 servicios que usa SICOP + su infra (el resto de la
+#    plataforma base no participa hoy; añadirlo = copiar un bloque).
+#  - Único punto publicado al exterior: reclusorio-web (80/443), con el
+#    certificado de Let's Encrypt que emite y renueva `certbot`. El resto
+#    vive en la red interna `icms`, sin puertos en el host.
+#  - Proyecto "reclusorio": contenedores reclusorio-<servicio>-1 y volúmenes
+#    reclusorio_<volumen> (los mismos nombres que usaba el stack de Swarm,
+#    así un servidor que venga de Swarm conserva sus datos).
+#  - Logs: Alloy → Loki (retención LOKI_RETENTION) → Grafana en
+#    https://<servidor>/grafana/ (dashboard "Trazabilidad"). log-archiver
+#    copia cada día los logs, cifrados, a un bucket externo donde se
+#    conservan 1 año (docs/ARCHIVO-LOGS.md). Docker además rota los logs
+#    locales de cada contenedor (x-logging).
 # =====================================================================
-name: icms-prod
+name: reclusorio
 
-include:
-  - infra/docker-compose.yml
-
-# ---- Entorno común (hostnames de Docker; secretos vía variables) ----
 x-service-env: &service-env
   NODE_ENV: production
   LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -33,17 +45,32 @@ x-service-env: &service-env
   RABBITMQ_URL: amqp://${RABBITMQ_USER:-icms}:${RABBITMQ_PASSWORD:-icms}@rabbitmq:5672
   RABBITMQ_EXCHANGE: icms.events
   S3_ENDPOINT: http://minio:9000
+  # Origen público del sitio (el nginx del web proxea /reclusorio-archivos/ a MinIO).
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
   S3_REGION: us-east-1
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:-icmsminio}
   S3_SECRET_KEY: ${S3_SECRET_KEY:-icmsminio123}
   S3_BUCKET: ${S3_BUCKET:-icms-files}
   S3_FORCE_PATH_STYLE: 'true'
 
-x-prod-service: &prod-service
+# Rotación del log local de cada contenedor: el histórico vive en Loki, el
+# disco del servidor no se llena. Se aplica a todos los servicios.
+x-logging: &logging-default
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '5'
+
+# Base de los 5 servicios NestJS. TypeORM abre conexión al primario Y a la
+# réplica al arrancar, así que ambos deben estar sanos antes.
+x-backend: &backend
   restart: unless-stopped
   networks: [icms]
+  logging: *logging-default
   depends_on:
     postgres-primary:
+      condition: service_healthy
+    postgres-replica:
       condition: service_healthy
     redis:
       condition: service_healthy
@@ -51,24 +78,132 @@ x-prod-service: &prod-service
       condition: service_healthy
 
 services:
+  # ------------------------- infraestructura -------------------------
+  postgres-primary:
+    image: ${POSTGRES_IMAGE:-bitnami/postgresql:latest}
+    restart: unless-stopped
+    environment:
+      POSTGRESQL_REPLICATION_MODE: master
+      POSTGRESQL_REPLICATION_USER: ${POSTGRES_REPLICATION_USER:-replicator}
+      POSTGRESQL_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-replicator}
+      POSTGRESQL_USERNAME: ${POSTGRES_USER:-icms}
+      POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:-icms}
+      POSTGRESQL_DATABASE: ${POSTGRES_DB:-icms}
+      POSTGRESQL_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-icms}
+    volumes:
+      - postgres_primary_data:/bitnami/postgresql
+      # Crea las BD por servicio (incluida `reclusorio`) al inicializar.
+      - ./infra/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', '${POSTGRES_USER:-icms}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [icms]
+    logging: *logging-default
+
+  # Réplica de lectura (streaming): reportes y dashboards de Grafana.
+  postgres-replica:
+    image: ${POSTGRES_IMAGE:-bitnami/postgresql:latest}
+    restart: unless-stopped
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    environment:
+      POSTGRESQL_REPLICATION_MODE: slave
+      POSTGRESQL_REPLICATION_USER: ${POSTGRES_REPLICATION_USER:-replicator}
+      POSTGRESQL_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-replicator}
+      POSTGRESQL_MASTER_HOST: postgres-primary
+      POSTGRESQL_MASTER_PORT_NUMBER: 5432
+      POSTGRESQL_USERNAME: ${POSTGRES_USER:-icms}
+      POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:-icms}
+    volumes:
+      - postgres_replica_data:/bitnami/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', '${POSTGRES_USER:-icms}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [icms]
+    logging: *logging-default
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [icms]
+    logging: *logging-default
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-icms}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-icms}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks: [icms]
+    logging: *logging-default
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-icmsminio}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-icmsminio123}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks: [icms]
+    logging: *logging-default
+
+  # Tarea one-shot: crea el bucket y termina (se reintenta solo si falla).
+  minio-setup:
+    image: minio/mc:latest
+    restart: on-failure
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 ${S3_ACCESS_KEY:-icmsminio} ${S3_SECRET_KEY:-icmsminio123}; do sleep 3; done &&
+      mc mb --ignore-existing local/${S3_BUCKET:-icms-files} &&
+      echo 'bucket listo';
+      "
+    networks: [icms]
+    logging: *logging-default
+
+  # --------------------------- backend -------------------------------
   gateway-service:
-    <<: *prod-service
+    <<: *backend
     build: { context: ., dockerfile: Dockerfile, args: { SERVICE: gateway-service } }
     image: icms/gateway-service:latest
-    ports: ['3000:3000']
     environment:
       <<: *service-env
       GATEWAY_PORT: '3000'
       RATE_LIMIT_TTL: '60'
       RATE_LIMIT_MAX: '120'
       AUTH_SERVICE_URL: http://auth-service:3001
-      CONFIGURATION_SERVICE_URL: http://configuration-service:3002
-      CORE_DOMAIN_SERVICE_URL: http://core-domain-service:3003
-      REPORTING_SERVICE_URL: http://reporting-service:3004
       NOTIFICATION_SERVICE_URL: http://notification-service:3005
-      INTEGRATION_SERVICE_URL: http://integration-service:3006
-      FILE_SERVICE_URL: http://file-service:3007
       REALTIME_SERVICE_URL: http://realtime-service:3009
+      RECLUSORIO_SERVICE_URL: http://reclusorio-service:3010
     healthcheck:
       test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3000/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
       interval: 20s
@@ -77,13 +212,17 @@ services:
       start_period: 30s
 
   auth-service:
-    <<: *prod-service
+    <<: *backend
     build: { context: ., dockerfile: Dockerfile, args: { SERVICE: auth-service } }
     image: icms/auth-service:latest
-    ports: ['3001:3001']
     environment:
       <<: *service-env
       AUTH_PORT: '3001'
+      # Superusuario semilla: los valores viven solo en el .env del servidor.
+      SEED_ADMIN_ENABLED: ${SEED_ADMIN_ENABLED:-false}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_ADMIN_RESET_PASSWORD: ${SEED_ADMIN_RESET_PASSWORD:-false}
     healthcheck:
       test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3001/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
       interval: 20s
@@ -91,41 +230,11 @@ services:
       retries: 5
       start_period: 30s
 
-  configuration-service:
-    <<: *prod-service
-    build: { context: ., dockerfile: Dockerfile, args: { SERVICE: configuration-service } }
-    image: icms/configuration-service:latest
-    ports: ['3002:3002']
-    environment:
-      <<: *service-env
-      CONFIGURATION_PORT: '3002'
-    healthcheck:
-      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3002/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
-  core-domain-service:
-    <<: *prod-service
-    build: { context: ., dockerfile: Dockerfile, args: { SERVICE: core-domain-service } }
-    image: icms/core-domain-service:latest
-    ports: ['3003:3003']
-    environment:
-      <<: *service-env
-      CORE_DOMAIN_PORT: '3003'
-    healthcheck:
-      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3003/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
-
   # Proyecto REAL: dominio del Sistema de Control Penitenciario.
   reclusorio-service:
-    <<: *prod-service
+    <<: *backend
     build: { context: ., dockerfile: Dockerfile, args: { SERVICE: reclusorio-service } }
     image: icms/reclusorio-service:latest
-    ports: ['3010:3010']
     environment:
       <<: *service-env
       RECLUSORIO_PORT: '3010'
@@ -136,35 +245,10 @@ services:
       retries: 5
       start_period: 30s
 
-  reporting-service:
-    <<: *prod-service
-    build: { context: ., dockerfile: Dockerfile, args: { SERVICE: reporting-service } }
-    image: icms/reporting-service:latest
-    ports: ['3004:3004']
-    environment:
-      <<: *service-env
-      REPORTING_PORT: '3004'
-    depends_on:
-      postgres-primary:
-        condition: service_healthy
-      postgres-replica:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-    healthcheck:
-      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3004/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
   notification-service:
-    <<: *prod-service
+    <<: *backend
     build: { context: ., dockerfile: Dockerfile, args: { SERVICE: notification-service } }
     image: icms/notification-service:latest
-    ports: ['3005:3005']
     environment:
       <<: *service-env
       NOTIFICATION_PORT: '3005'
@@ -175,72 +259,10 @@ services:
       retries: 5
       start_period: 30s
 
-  integration-service:
-    <<: *prod-service
-    build: { context: ., dockerfile: Dockerfile, args: { SERVICE: integration-service } }
-    image: icms/integration-service:latest
-    ports: ['3006:3006']
-    environment:
-      <<: *service-env
-      INTEGRATION_PORT: '3006'
-    healthcheck:
-      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3006/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
-  file-service:
-    <<: *prod-service
-    build: { context: ., dockerfile: Dockerfile, args: { SERVICE: file-service } }
-    image: icms/file-service:latest
-    ports: ['3007:3007']
-    environment:
-      <<: *service-env
-      FILE_PORT: '3007'
-    healthcheck:
-      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3007/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
-  scheduler-service:
-    <<: *prod-service
-    build: { context: ., dockerfile: Dockerfile, args: { SERVICE: scheduler-service } }
-    image: icms/scheduler-service:latest
-    ports: ['3008:3008']
-    environment:
-      <<: *service-env
-      SCHEDULER_PORT: '3008'
-    healthcheck:
-      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3008/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
-  # Frontend Angular servido por nginx (TLS + proxy /api y /socket.io).
-  # También es la imagen que usa docker-stack.yml (Swarm).
-  reclusorio-web:
-    restart: unless-stopped
-    networks: [icms]
-    build: { context: ., dockerfile: apps/reclusorio-web/Dockerfile }
-    image: icms/reclusorio-web:latest
-    ports: ['80:80', '443:443']
-    environment:
-      SERVER_NAME: ${SERVER_NAME:-reclusorio.local}
-    volumes:
-      - web_certs:/etc/nginx/certs
-    depends_on:
-      gateway-service:
-        condition: service_healthy
-
   realtime-service:
-    <<: *prod-service
+    <<: *backend
     build: { context: ., dockerfile: Dockerfile, args: { SERVICE: realtime-service } }
     image: icms/realtime-service:latest
-    ports: ['3009:3009']
     environment:
       <<: *service-env
       REALTIME_PORT: '3009'
@@ -251,5 +273,203 @@ services:
       retries: 5
       start_period: 30s
 
+  # ------------------------- observabilidad --------------------------
+  # Logs centralizados. Nada se publica al exterior: Grafana se sirve por
+  # el nginx de reclusorio-web en /grafana/ con su propio login.
+  loki:
+    image: grafana/loki:${LOKI_VERSION:-3.7.8}
+    restart: unless-stopped
+    command: ['-config.file=/etc/loki/config.yml', '-config.expand-env=true']
+    environment:
+      LOKI_RETENTION: ${LOKI_RETENTION:-2160h}
+    volumes:
+      - ./infra/loki/config.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki
+    # Sin healthcheck: la imagen de Loki 3 es distroless (sin shell ni wget) y
+    # el binario no trae comando de salud. Si el proceso cae, restart lo levanta.
+    networks: [icms]
+    logging: *logging-default
+
+  # Grafana Alloy (sucesor oficial de Promtail, que llegó a fin de vida el
+  # 2 de marzo de 2026): lee por la API de Docker los contenedores de este
+  # proyecto y manda su salida a Loki.
+  alloy:
+    image: grafana/alloy:${ALLOY_VERSION:-v1.20.1}
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./infra/alloy/config.prod.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on: [loki]
+    networks: [icms]
+    logging: *logging-default
+
+  grafana:
+    image: grafana/grafana:${GRAFANA_VERSION:-13.2.3}
+    restart: unless-stopped
+    environment:
+      GF_SERVER_ROOT_URL: '%(protocol)s://%(domain)s/grafana/'
+      GF_SERVER_SERVE_FROM_SUB_PATH: 'true'
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?define GRAFANA_ADMIN_PASSWORD en .env}
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/trazabilidad.json
+      # Usuario de SOLO LECTURA para auditoría y bitácora (grafana-lector-setup).
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?define GRAFANA_DB_PASSWORD en .env}
+    volumes:
+      - ./infra/grafana/provisioning-prod/datasources:/etc/grafana/provisioning/datasources:ro
+      # Dashboards (Trazabilidad, Auditoría, Bitácora): los mismos que en desarrollo.
+      - ./infra/grafana/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./infra/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1']
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    depends_on: [loki]
+    networks: [icms]
+    logging: *logging-default
+
+  # Crea el usuario de SOLO LECTURA (grafana_lector) con el que Grafana lee la
+  # auditoría y la bitácora. Idempotente (sirve con la BD ya existente del
+  # servidor); espera a que existan las tablas y termina.
+  grafana-lector-setup:
+    image: ${POSTGRES_IMAGE:-bitnami/postgresql:latest}
+    restart: on-failure
+    entrypoint: ['bash', '/scripts/grafana-lector.sh']
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-icms}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?define GRAFANA_DB_PASSWORD en .env}
+    volumes:
+      - ./infra/postgres/grafana-lector.sh:/scripts/grafana-lector.sh:ro
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks: [icms]
+    logging: *logging-default
+
+  # Archivo a largo plazo (P14): cada madrugada copia a un bucket S3 externo
+  # los logs del día anterior, cifrados con la llave PÚBLICA age del custodio
+  # (el servidor no puede descifrarlos). Loki conserva 90 días para consulta;
+  # el bucket, LOG_ARCHIVE_RETENTION_DAYS. Ver docs/ARCHIVO-LOGS.md.
+  log-archiver:
+    build: ./infra/log-archiver
+    image: icms/log-archiver:latest
+    restart: unless-stopped
+    environment:
+      LOKI_URL: http://loki:3100
+      ARCHIVE_S3_ENDPOINT: ${LOG_ARCHIVE_S3_ENDPOINT:?define LOG_ARCHIVE_S3_ENDPOINT en .env}
+      ARCHIVE_S3_BUCKET: ${LOG_ARCHIVE_S3_BUCKET:?define LOG_ARCHIVE_S3_BUCKET en .env}
+      ARCHIVE_S3_PREFIX: ${LOG_ARCHIVE_S3_PREFIX:-sicop/logs}
+      ARCHIVE_S3_ACCESS_KEY_FILE: /run/secrets/log_archive_s3_access_key
+      ARCHIVE_S3_SECRET_KEY_FILE: /run/secrets/log_archive_s3_secret_key
+      ARCHIVE_AGE_RECIPIENTS: ${LOG_ARCHIVE_AGE_RECIPIENTS:?define LOG_ARCHIVE_AGE_RECIPIENTS en .env}
+      ARCHIVE_RETENTION_DAYS: ${LOG_ARCHIVE_RETENTION_DAYS:-365}
+      # Días hacia atrás que se recuperan si el archivador estuvo caído; debe
+      # ser menor que la retención de Loki (90 días).
+      ARCHIVE_CATCHUP_DAYS: ${LOG_ARCHIVE_CATCHUP_DAYS:-85}
+      ARCHIVE_HOUR: ${LOG_ARCHIVE_HOUR:-03:15}
+      ARCHIVE_TZ: ${LOG_ARCHIVE_TZ:-America/Mexico_City}
+    # Las llaves del bucket llegan como archivos en /run/secrets, no como
+    # variables visibles del contenedor (ver `secrets:` al final).
+    secrets:
+      - log_archive_s3_access_key
+      - log_archive_s3_secret_key
+    depends_on: [loki]
+    networks: [icms]
+    logging: *logging-default
+
+  # --------------------------- frontend ------------------------------
+  # ÚNICO servicio publicado al exterior. nginx sirve la SPA y proxyea
+  # /api → gateway, /socket.io → realtime y /grafana/ → grafana dentro de la
+  # red interna. TLS: el servicio `certbot` deja el certificado real en
+  # web_certs; al arrancar sin él se usa un autofirmado como puente.
+  # SERVER_NAME es el dominio canónico (virtual host): otros Host se
+  # redirigen a él.
+  reclusorio-web:
+    build: { context: ., dockerfile: apps/reclusorio-web/Dockerfile }
+    image: icms/reclusorio-web:latest
+    restart: unless-stopped
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-reclusorio.local}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - web_certs:/etc/nginx/certs
+      # Webroot compartido con certbot: nginx SIRVE el token del reto http-01
+      # que certbot ESCRIBE. El puerto 80 no redirige a ciegas (ver
+      # nginx/default.conf.template), justamente para dejar pasar esa ruta.
+      - certbot_webroot:/var/www/certbot
+    healthcheck:
+      # Host explícito: cualquier otro Host recibe un 301 al dominio canónico.
+      test: ['CMD', 'sh', '-c', 'wget -q --no-check-certificate --header "Host: $$SERVER_NAME" -O /dev/null https://127.0.0.1/ || exit 1']
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # nginx resuelve los upstreams en cada petición: puede arrancar antes que
+    # el backend.
+    depends_on: [gateway-service]
+    networks: [icms]
+    logging: *logging-default
+
+  # ------------------------ certificados TLS --------------------------
+  # Emite y renueva el certificado real de Let's Encrypt para el dominio
+  # (ACME_DOMAINS) o, si no hay, para la IP pública (ACME_IP, perfil
+  # 'shortlived'). No publica ningún puerto: usa el 80 que ya expone
+  # reclusorio-web a través del webroot compartido.
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    entrypoint: ['/bin/sh', '/scripts/renovar-certs.sh']
+    environment:
+      ACME_DOMAINS: ${ACME_DOMAINS:-}
+      ACME_IP: ${ACME_IP:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_STAGING: ${ACME_STAGING:-0}
+      ACME_RENEW_INTERVAL: ${ACME_RENEW_INTERVAL:-21600}
+    volumes:
+      - ./infra/certbot/renovar-certs.sh:/scripts/renovar-certs.sh:ro
+      - letsencrypt_data:/etc/letsencrypt   # cuenta ACME + linaje del cert
+      - certbot_webroot:/var/www/certbot    # tokens del reto (lee nginx)
+      - web_certs:/certs-nginx              # destino final (lee nginx)
+    depends_on: [reclusorio-web]
+    networks: [icms]
+    logging: *logging-default
+
+# Credenciales del bucket de archivo: archivos en ./secrets/ (fuera de git,
+# carpeta 700). Se crean una vez en el servidor (docs/ARCHIVO-LOGS.md); nunca
+# van en .env ni en el repo.
+secrets:
+  log_archive_s3_access_key:
+    file: ./secrets/log_archive_s3_access_key
+  log_archive_s3_secret_key:
+    file: ./secrets/log_archive_s3_secret_key
+
+networks:
+  icms:
+    driver: bridge
+
 volumes:
+  postgres_primary_data:
+  postgres_replica_data:
+  redis_data:
+  rabbitmq_data:
+  minio_data:
   web_certs:
+  certbot_webroot:
+  letsencrypt_data:
+  loki_data:
+  alloy_data:
+  grafana_data:

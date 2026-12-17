@@ -1,6 +1,7 @@
-// Grafana Alloy de producción (Swarm, modo global: uno por nodo). Sustituye a
-// Promtail (fin de vida el 2 de marzo de 2026). Descubre los contenedores del
-// stack "reclusorio" por la API de Docker y manda su salida a Loki.
+// Grafana Alloy de producción (docker-compose.prod.yml). Sustituye a Promtail
+// (fin de vida el 2 de marzo de 2026). Descubre los contenedores del proyecto
+// de Compose "reclusorio" por la API de Docker y manda su salida a Loki; los
+// de otros proyectos del servidor se ignoran.
 // Los servicios escriben JSON de pino: se extrae el nivel como label (pocos
 // valores); userId, username, correlationId, url, etc. se consultan en Grafana
 // con `| json` sin convertirlos en labels (alta cardinalidad).
@@ -11,17 +12,16 @@ discovery.docker "contenedores" {
 
   filter {
     name   = "label"
-    values = ["com.docker.stack.namespace=reclusorio"]
+    values = ["com.docker.compose.project=reclusorio"]
   }
 }
 
 discovery.relabel "sicop" {
   targets = []
 
-  // reclusorio_auth-service -> service="auth-service"
+  // Nombre del servicio en el compose: auth-service, reclusorio-service...
   rule {
-    source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
-    regex         = "reclusorio_(.*)"
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
     target_label  = "service"
   }
 

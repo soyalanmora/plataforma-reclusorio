@@ -9,7 +9,7 @@
 #   /socket.io  → realtime-service:3009 (WebSocket)
 #   resto       → estáticos Angular con fallback a index.html
 # TLS: certificado real de Let's Encrypt para el dominio (SERVER_NAME),
-# emitido y renovado por el servicio `certbot` del stack.
+# emitido y renovado por el servicio `certbot` de docker-compose.prod.yml.
 # Al arrancar sin certificado genera uno autofirmado como puente
 # (ver nginx/40-cert-autofirmado.sh) y lo sustituye en caliente
 # (ver nginx/41-recarga-cert.sh).

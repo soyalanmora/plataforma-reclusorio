@@ -13,7 +13,7 @@ forman parte de este proceso; las cubren los respaldos de la base.
 ## Cómo funciona
 
 ```
-Loki ──► log-archiver (Swarm, 03:15 hora de CDMX) ──► bucket S3
+Loki ──► log-archiver (03:15 hora de CDMX) ──► bucket S3
           1. exporta el día cerrado (logcli, todos los servicios)
           2. compara el número de líneas con el conteo de Loki
           3. gzip + cifrado age con la LLAVE PÚBLICA del custodio
@@ -91,20 +91,25 @@ institución.
    LOG_ARCHIVE_AGE_RECIPIENTS=age1...        # contenido de sicop-logs.pub
    LOG_ARCHIVE_RETENTION_DAYS=365
    ```
-2. Credenciales del bucket como **secretos de Swarm**. Se escriben sin eco y
-   no quedan en el historial ni en `.env`:
+2. Credenciales del bucket como **secretos de Compose**: un archivo por llave
+   en `./secrets/` (fuera de git y del contexto de build). Se escriben sin eco
+   y no quedan en el historial ni en `.env`. La carpeta es 700 para que nadie
+   más del servidor entre; los archivos, 644 porque el archivador los lee
+   dentro del contenedor con su propio usuario:
    ```bash
-   read -rsp 'Access key: ' v && printf %s "$v" | docker secret create reclusorio_log_archive_s3_access_key - ; unset v
-   read -rsp 'Secret key: ' v && printf %s "$v" | docker secret create reclusorio_log_archive_s3_secret_key - ; unset v
+   install -d -m 700 secrets
+   read -rsp 'Access key: ' v && printf %s "$v" > secrets/log_archive_s3_access_key && chmod 644 secrets/log_archive_s3_access_key; unset v
+   read -rsp 'Secret key: ' v && printf %s "$v" > secrets/log_archive_s3_secret_key && chmod 644 secrets/log_archive_s3_secret_key; unset v
    ```
-3. `./scripts/deploy-swarm.sh`: valida la llave pública y los secretos,
-   construye `icms/log-archiver` y despliega.
+   Llegan al contenedor como archivos en `/run/secrets/`, no como variables.
+3. `./scripts/deploy.sh`: valida la llave pública y los secretos,
+   construye `icms/log-archiver` y levanta todo con Docker Compose.
 4. Comprobar:
    ```bash
-   C=$(docker ps -q -f name=reclusorio_log-archiver)
-   docker exec $C archivador probar      # escribe, lee y borra un objeto de prueba
-   docker exec $C archivador listar      # días archivados
-   docker exec $C archivador verificar   # SHA-256 de cada archivo contra su manifiesto
+   P="docker compose -f docker-compose.prod.yml"
+   $P exec log-archiver archivador probar      # escribe, lee y borra un objeto de prueba
+   $P exec log-archiver archivador listar      # días archivados
+   $P exec log-archiver archivador verificar   # SHA-256 de cada archivo contra su manifiesto
    ```
 
 ## Consultar logs archivados (restaurar)
@@ -154,9 +159,9 @@ Compose (`/run/secrets/...`), no como variables del contenedor.
 - **Cambiar la llave del custodio:** genera una nueva, cambia
   `LOG_ARCHIVE_AGE_RECIPIENTS` y redespliega. Lo ya archivado sigue cifrado
   con la anterior: **consérvala hasta que venza** lo que cifró (1 año).
-- **Cambiar las credenciales del bucket:** los secretos de Swarm no se
-  editan. Primero `docker service rm reclusorio_log-archiver`, luego
-  `docker secret rm` los dos, créalos de nuevo (paso 2) y redespliega.
+- **Cambiar las credenciales del bucket:** reescribe los dos archivos de
+  `./secrets/` (paso 2) y reinicia el archivador:
+  `docker compose -f docker-compose.prod.yml restart log-archiver`.
 - **Recomendaciones del lado del bucket:** credenciales dedicadas a este
   proceso si el proveedor lo permite, y versionado o bloqueo de objetos si
   lo ofrece (protege contra borrado malicioso con las llaves del servidor).

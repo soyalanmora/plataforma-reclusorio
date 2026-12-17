@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # =====================================================================
-# Despliegue a producción en Docker Swarm — un solo comando:
-#   ./scripts/deploy-swarm.sh
-# Hace: valida .env → construye imágenes → (init swarm si hace falta)
-#       → docker stack deploy. Idempotente: correrlo de nuevo actualiza.
+# Despliegue a producción con Docker Compose — un solo comando:
+#   ./scripts/deploy.sh
+# Hace: valida .env y secretos → construye imágenes → docker compose up -d.
+# Idempotente: correrlo de nuevo actualiza (solo se recrean los contenedores
+# cuya imagen o configuración cambió).
 # =====================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+COMPOSE=(docker compose -f docker-compose.prod.yml)
 
 # ---- 1. Configuración ------------------------------------------------
 if [[ ! -f .env ]]; then
@@ -23,7 +26,7 @@ if grep -qE 'change-me-in-production|cambia-esto-por-un-secreto-fuerte|cambia-es
   exit 1
 fi
 
-# stack deploy sustituye variables desde el entorno del shell, no lee .env.
+# Compose lee .env por su cuenta; aquí se carga solo para validarlo.
 set -a; source .env; set +a
 
 # ---- 1b. Token público de Mapbox ------------------------------------
@@ -67,55 +70,49 @@ if [[ -z "${LOG_ARCHIVE_S3_ENDPOINT:-}" || -z "${LOG_ARCHIVE_S3_BUCKET:-}" ]]; t
   exit 1
 fi
 
-# ---- 2. Imágenes -----------------------------------------------------
-# Se etiquetan con el SHA de git: si el tag no cambia, Swarm considera el
-# servicio "sin cambios" y NO reinicia los contenedores con la imagen nueva.
-IMAGE_TAG="$(git rev-parse --short HEAD)"
-export IMAGE_TAG
-if ! git diff --quiet || ! git diff --cached --quiet; then
-  echo "⚠️  Hay cambios sin commit: el tag $IMAGE_TAG no los distingue."
-  echo "    Si redepliegas sin commitear, fuerza con: docker service update --force reclusorio_<servicio>"
-fi
-
-echo "🔨 Construyendo imágenes (5 servicios + frontend + archivador de logs) [tag: $IMAGE_TAG]..."
-docker compose -f docker-compose.prod.yml build \
-  gateway-service auth-service reclusorio-service \
-  notification-service realtime-service reclusorio-web
-
-docker build -t icms/log-archiver:latest infra/log-archiver
-
-for svc in log-archiver gateway-service auth-service reclusorio-service notification-service realtime-service reclusorio-web; do
-  docker tag "icms/$svc:latest" "icms/$svc:$IMAGE_TAG"
-done
-
-# ---- 3. Swarm --------------------------------------------------------
-if [[ "$(docker info --format '{{.Swarm.LocalNodeState}}')" != "active" ]]; then
-  echo "🐝 Este nodo no está en un swarm: inicializando..."
-  docker swarm init
-fi
-
-# Credenciales del bucket de archivo como secretos de Swarm (una sola vez).
-for secreto in reclusorio_log_archive_s3_access_key reclusorio_log_archive_s3_secret_key; do
-  if ! docker secret inspect "$secreto" >/dev/null 2>&1; then
-    echo "❌ Falta el secreto de Swarm $secreto (credenciales del bucket de logs). Créalo con:"
-    echo "     read -rsp 'Valor: ' v && printf %s \"\$v\" | docker secret create $secreto - ; unset v"
+# Credenciales del bucket de archivo: archivos en ./secrets/ (una sola vez).
+# Carpeta 700 (nadie más del servidor entra); archivos 644 porque el
+# archivador corre dentro del contenedor con su propio usuario (uid 10001).
+for secreto in log_archive_s3_access_key log_archive_s3_secret_key; do
+  if [[ ! -s "secrets/$secreto" ]]; then
+    echo "❌ Falta el secreto secrets/$secreto (credenciales del bucket de logs). Créalo con:"
+    echo "     install -d -m 700 secrets"
+    echo "     read -rsp 'Valor: ' v && printf %s \"\$v\" > secrets/$secreto && chmod 644 secrets/$secreto; unset v"
     exit 1
   fi
 done
 
-# ---- 4. Deploy -------------------------------------------------------
-echo "🚀 Desplegando stack 'reclusorio'..."
-docker stack deploy --resolve-image never -c docker-stack.yml reclusorio
+# ---- 2. Servidor que venía de Swarm ----------------------------------
+# El stack "reclusorio" y este proyecto de Compose usan los mismos volúmenes
+# (reclusorio_*), pero no pueden correr a la vez: comparten la red y los
+# puertos 80/443. Quitar el stack NO borra los volúmenes ni los datos.
+if [[ "$(docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null)" == "active" ]] \
+  && docker stack ls --format '{{.Name}}' 2>/dev/null | grep -qx reclusorio; then
+  echo "❌ Este servidor todavía corre el stack de Swarm 'reclusorio'."
+  echo "   Para pasar a Docker Compose conservando los datos:"
+  echo "     docker stack rm reclusorio        # los volúmenes reclusorio_* se quedan"
+  echo "     docker swarm leave --force        # opcional, si nada más usa Swarm"
+  echo "   Los secretos de Swarm no se pueden leer: vuelve a escribir las llaves del"
+  echo "   bucket en ./secrets/ (paso anterior) y corre de nuevo este script."
+  exit 1
+fi
+
+# ---- 3. Imágenes + arranque ------------------------------------------
+echo "🔨 Construyendo imágenes (5 servicios + frontend + archivador de logs)..."
+"${COMPOSE[@]}" build
+
+echo "🚀 Levantando SICOP (proyecto de Compose 'reclusorio')..."
+"${COMPOSE[@]}" up -d --remove-orphans
 
 echo
 echo "📜 Logs y trazabilidad: https://<servidor>/grafana/ (usuario ${GRAFANA_ADMIN_USER:-admin})"
-echo "🔐 Archivo cifrado de logs: ${LOG_ARCHIVE_S3_ENDPOINT}/${LOG_ARCHIVE_S3_BUCKET} (docker service logs reclusorio_log-archiver)"
-echo "✅ Stack desplegado. Estado:"
-docker stack services reclusorio
+echo "🔐 Archivo cifrado de logs: ${LOG_ARCHIVE_S3_ENDPOINT}/${LOG_ARCHIVE_S3_BUCKET} (docker compose -f docker-compose.prod.yml logs log-archiver)"
+echo "✅ SICOP desplegado. Estado:"
+"${COMPOSE[@]}" ps
 echo
 echo "   Frontend:  https://${SERVER_NAME:-<IP-del-servidor>}/  (si certbot aún no emite el"
 echo "              certificado real, verás el autofirmado unos minutos)"
-echo "   Monitoreo: docker stack ps reclusorio | docker service logs reclusorio_<servicio>"
+echo "   Monitoreo: docker compose -f docker-compose.prod.yml ps | logs -f <servicio>"
 echo
 echo "   Usuarios y permisos se administran desde el módulo /usuarios del"
 echo "   sistema (requiere users:read/users:write/permissions:write)."

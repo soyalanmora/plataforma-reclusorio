@@ -12,7 +12,7 @@
 # manifiesto existe. Después borra del bucket lo que pasó la retención.
 #
 # Modos:
-#   daemon                  ciclo diario (lo que corre en Swarm)
+#   daemon                  ciclo diario (lo que corre en producción)
 #   ejecutar                una pasada: archivar pendientes + expirar
 #   dia AAAA-MM-DD          archivar un solo día
 #   listar                  días archivados (fecha, líneas, tamaño)
