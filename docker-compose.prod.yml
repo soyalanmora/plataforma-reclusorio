@@ -20,9 +20,10 @@
 #    @icms/database) y los dashboards de auditoría y bitácora de Grafana.
 #  - Logs: Alloy → Loki (retención LOKI_RETENTION) → Grafana en
 #    https://<servidor>/grafana/ (dashboard "Trazabilidad"). log-archiver
-#    copia cada día los logs, cifrados, a un bucket externo donde se
-#    conservan 1 año (docs/ARCHIVO-LOGS.md). Docker además rota los logs
-#    locales de cada contenedor (x-logging).
+#    (perfil `archivo-logs`, lo activa deploy.sh cuando .env trae
+#    LOG_ARCHIVE_S3_ENDPOINT) copia cada día los logs, cifrados, a un bucket
+#    externo donde se conservan 1 año (docs/ARCHIVO-LOGS.md). Docker además
+#    rota los logs locales de cada contenedor (x-logging).
 # =====================================================================
 name: reclusorio
 
@@ -65,7 +66,10 @@ x-logging: &logging-default
     max-file: '5'
 
 # Base de los 5 servicios NestJS. TypeORM abre conexión al primario Y a la
-# réplica al arrancar, así que ambos deben estar sanos antes.
+# réplica al arrancar. Del primario se espera que esté sano; de la réplica
+# basta con que haya arrancado: su healthcheck exige que esté replicando y,
+# si un día se desfasa, no debe impedir que SICOP arranque (solo la usan los
+# reportes; ver docs/RUNBOOK-REPLICA.md). TypeORM reintenta la conexión.
 x-backend: &backend
   restart: unless-stopped
   networks: [icms]
@@ -74,7 +78,7 @@ x-backend: &backend
     postgres-primary:
       condition: service_healthy
     postgres-replica:
-      condition: service_healthy
+      condition: service_started
     redis:
       condition: service_healthy
     rabbitmq:
@@ -97,6 +101,11 @@ services:
       - postgres_primary_data:/bitnami/postgresql
       # Crea las BD por servicio (incluida `reclusorio`) al inicializar.
       - ./infra/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    # Apagado rápido y limpio: con SIGTERM (el de la imagen) PostgreSQL espera
+    # a que se desconecten todos los clientes y Docker lo mata a los 10 s; un
+    # apagado así provocó que la réplica divergiera el 10/12/2026.
+    stop_signal: SIGINT
+    stop_grace_period: 60s
     healthcheck:
       test: ['CMD', 'pg_isready', '-U', '${POSTGRES_USER:-icms}']
       interval: 10s
@@ -122,11 +131,19 @@ services:
       POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:-icms}
     volumes:
       - postgres_replica_data:/bitnami/postgresql
+    stop_signal: SIGINT
+    stop_grace_period: 60s
+    # pg_isready no basta: el 10/12/2026 la réplica divergió del primario (WAL
+    # "incorrect prev-link") y siguió "healthy" 5 días sin replicar, sirviendo
+    # lecturas viejas. Sana = existe el walreceiver conectado al primario (el
+    # pid es visible para usuarios sin pg_read_all_stats). Si diverge,
+    # reconstruirla: docs/RUNBOOK-REPLICA.md.
     healthcheck:
-      test: ['CMD', 'pg_isready', '-U', '${POSTGRES_USER:-icms}']
+      test: ['CMD-SHELL', 'PGPASSWORD="$$POSTGRESQL_PASSWORD" psql -h 127.0.0.1 -U "$$POSTGRESQL_USERNAME" -d postgres -Atc "select count(*) from pg_stat_wal_receiver where pid is not null" | grep -qx 1']
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 60s
     networks: [icms]
     logging: *logging-default
 
@@ -365,18 +382,21 @@ services:
   # los logs del día anterior, cifrados con la llave PÚBLICA age del custodio
   # (el servidor no puede descifrarlos). Loki conserva 90 días para consulta;
   # el bucket, LOG_ARCHIVE_RETENTION_DAYS. Ver docs/ARCHIVO-LOGS.md.
+  # Opcional: perfil `archivo-logs`, que deploy.sh activa solo si .env trae
+  # LOG_ARCHIVE_S3_ENDPOINT (y valida el resto y las llaves en ./secrets/).
   log-archiver:
+    profiles: [archivo-logs]
     build: ./infra/log-archiver
     image: icms/log-archiver:latest
     restart: unless-stopped
     environment:
       LOKI_URL: http://loki:3100
-      ARCHIVE_S3_ENDPOINT: ${LOG_ARCHIVE_S3_ENDPOINT:?define LOG_ARCHIVE_S3_ENDPOINT en .env}
-      ARCHIVE_S3_BUCKET: ${LOG_ARCHIVE_S3_BUCKET:?define LOG_ARCHIVE_S3_BUCKET en .env}
+      ARCHIVE_S3_ENDPOINT: ${LOG_ARCHIVE_S3_ENDPOINT:-}
+      ARCHIVE_S3_BUCKET: ${LOG_ARCHIVE_S3_BUCKET:-}
       ARCHIVE_S3_PREFIX: ${LOG_ARCHIVE_S3_PREFIX:-sicop/logs}
       ARCHIVE_S3_ACCESS_KEY_FILE: /run/secrets/log_archive_s3_access_key
       ARCHIVE_S3_SECRET_KEY_FILE: /run/secrets/log_archive_s3_secret_key
-      ARCHIVE_AGE_RECIPIENTS: ${LOG_ARCHIVE_AGE_RECIPIENTS:?define LOG_ARCHIVE_AGE_RECIPIENTS en .env}
+      ARCHIVE_AGE_RECIPIENTS: ${LOG_ARCHIVE_AGE_RECIPIENTS:-}
       ARCHIVE_RETENTION_DAYS: ${LOG_ARCHIVE_RETENTION_DAYS:-365}
       # Días hacia atrás que se recuperan si el archivador estuvo caído; debe
       # ser menor que la retención de Loki (90 días).

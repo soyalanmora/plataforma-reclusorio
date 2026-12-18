@@ -83,6 +83,11 @@ institución.
 
 ## Configuración en el servidor
 
+El archivador es opcional en producción: `deploy.sh` lo levanta (perfil de
+Compose `archivo-logs`) solo cuando `.env` trae `LOG_ARCHIVE_S3_ENDPOINT`; sin
+esa variable avisa en cada despliegue que el archivo está desactivado. Al
+18/12/2026 sicop.io aún no lo tiene configurado.
+
 1. `.env`:
    ```bash
    LOG_ARCHIVE_S3_ENDPOINT=https://usc1.contabostorage.com
@@ -102,11 +107,12 @@ institución.
    read -rsp 'Secret key: ' v && printf %s "$v" > secrets/log_archive_s3_secret_key && chmod 644 secrets/log_archive_s3_secret_key; unset v
    ```
    Llegan al contenedor como archivos en `/run/secrets/`, no como variables.
-3. `./scripts/deploy.sh`: valida la llave pública y los secretos,
-   construye `icms/log-archiver` y levanta todo con Docker Compose.
+3. `./scripts/deploy.sh`: al ver `LOG_ARCHIVE_S3_ENDPOINT` activa el perfil
+   `archivo-logs`, valida la llave pública y los secretos, construye
+   `icms/log-archiver` y levanta todo con Docker Compose.
 4. Comprobar:
    ```bash
-   P="docker compose -f docker-compose.prod.yml"
+   P="docker compose -f docker-compose.prod.yml --profile archivo-logs"
    $P exec log-archiver archivador probar      # escribe, lee y borra un objeto de prueba
    $P exec log-archiver archivador listar      # días archivados
    $P exec log-archiver archivador verificar   # SHA-256 de cada archivo contra su manifiesto

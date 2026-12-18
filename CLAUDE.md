@@ -42,9 +42,12 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
 ## Arquitectura (lo esencial)
 
 - **Producción = Docker Compose** (`docker-compose.prod.yml`, proyecto
-  `reclusorio`, `./scripts/deploy.sh`); Swarm se retiró el 17/12/2026. Solo
-  80/443 publicados (nginx de `reclusorio-web`); llaves del bucket de logs en
-  `./secrets/` (fuera de git).
+  `reclusorio`, `./scripts/deploy.sh`); Swarm se retiró el 17/12/2026 y
+  sicop.io se migró el 18/12/2026 (repo en `/opt/plataforma-reclusorio`). Solo
+  80/443 publicados (nginx de `reclusorio-web`). Archivador de logs opcional
+  (perfil `archivo-logs`, se activa con `LOG_ARCHIVE_*` en `.env` y llaves en
+  `./secrets/`, fuera de git); sicop.io aún no lo tiene. Réplica desfasada →
+  `docs/RUNBOOK-REPLICA.md`.
 - **BD: todo al primario** (`defaultMode: 'master'` en `@icms/database`). La
   réplica SOLO para reportes y consultas pesadas, pedida explícitamente con
   `consultarEnReplica(dataSource, db => ...)`; hoy: `GET /reportes/actividades`,

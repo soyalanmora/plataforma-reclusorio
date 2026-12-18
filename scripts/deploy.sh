@@ -59,28 +59,38 @@ if [[ -z "${GRAFANA_DB_PASSWORD:-}" ]]; then
   exit 1
 fi
 
-# Archivo cifrado de logs (docs/ARCHIVO-LOGS.md).
-if [[ ! "${LOG_ARCHIVE_AGE_RECIPIENTS:-}" =~ ^age1[0-9a-z]{58}( +age1[0-9a-z]{58})*$ ]]; then
-  echo "❌ LOG_ARCHIVE_AGE_RECIPIENTS en .env debe tener la llave PÚBLICA age del custodio"
-  echo "   (se genera en la computadora del custodio con ./scripts/archivo-logs.sh generar-llave)."
-  exit 1
-fi
-if [[ -z "${LOG_ARCHIVE_S3_ENDPOINT:-}" || -z "${LOG_ARCHIVE_S3_BUCKET:-}" ]]; then
-  echo "❌ Faltan LOG_ARCHIVE_S3_ENDPOINT / LOG_ARCHIVE_S3_BUCKET en .env."
-  exit 1
-fi
-
-# Credenciales del bucket de archivo: archivos en ./secrets/ (una sola vez).
-# Carpeta 700 (nadie más del servidor entra); archivos 644 porque el
-# archivador corre dentro del contenedor con su propio usuario (uid 10001).
-for secreto in log_archive_s3_access_key log_archive_s3_secret_key; do
-  if [[ ! -s "secrets/$secreto" ]]; then
-    echo "❌ Falta el secreto secrets/$secreto (credenciales del bucket de logs). Créalo con:"
-    echo "     install -d -m 700 secrets"
-    echo "     read -rsp 'Valor: ' v && printf %s \"\$v\" > secrets/$secreto && chmod 644 secrets/$secreto; unset v"
+# Archivo cifrado de logs (P14, docs/ARCHIVO-LOGS.md). Se activa al definir
+# LOG_ARCHIVE_S3_ENDPOINT en .env; entonces todo lo demás es obligatorio.
+ARCHIVO_LOGS=no
+if [[ -n "${LOG_ARCHIVE_S3_ENDPOINT:-}" ]]; then
+  if [[ ! "${LOG_ARCHIVE_AGE_RECIPIENTS:-}" =~ ^age1[0-9a-z]{58}( +age1[0-9a-z]{58})*$ ]]; then
+    echo "❌ LOG_ARCHIVE_AGE_RECIPIENTS en .env debe tener la llave PÚBLICA age del custodio"
+    echo "   (se genera en la computadora del custodio con ./scripts/archivo-logs.sh generar-llave)."
     exit 1
   fi
-done
+  if [[ -z "${LOG_ARCHIVE_S3_BUCKET:-}" ]]; then
+    echo "❌ Falta LOG_ARCHIVE_S3_BUCKET en .env."
+    exit 1
+  fi
+
+  # Credenciales del bucket de archivo: archivos en ./secrets/ (una sola vez).
+  # Carpeta 700 (nadie más del servidor entra); archivos 644 porque el
+  # archivador corre dentro del contenedor con su propio usuario (uid 10001).
+  for secreto in log_archive_s3_access_key log_archive_s3_secret_key; do
+    if [[ ! -s "secrets/$secreto" ]]; then
+      echo "❌ Falta el secreto secrets/$secreto (credenciales del bucket de logs). Créalo con:"
+      echo "     install -d -m 700 secrets"
+      echo "     read -rsp 'Valor: ' v && printf %s \"\$v\" > secrets/$secreto && chmod 644 secrets/$secreto; unset v"
+      exit 1
+    fi
+  done
+  ARCHIVO_LOGS=si
+  COMPOSE+=(--profile archivo-logs)
+else
+  echo "⚠️  Archivo cifrado de logs (P14) DESACTIVADO: falta LOG_ARCHIVE_S3_ENDPOINT en .env."
+  echo "    Los logs solo se conservan los 90 días de Loki. Para activarlo:"
+  echo "    docs/ARCHIVO-LOGS.md."
+fi
 
 # ---- 2. Servidor que venía de Swarm ----------------------------------
 # El stack "reclusorio" y este proyecto de Compose usan los mismos volúmenes
@@ -92,13 +102,13 @@ if [[ "$(docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null)" == "acti
   echo "   Para pasar a Docker Compose conservando los datos:"
   echo "     docker stack rm reclusorio        # los volúmenes reclusorio_* se quedan"
   echo "     docker swarm leave --force        # opcional, si nada más usa Swarm"
-  echo "   Los secretos de Swarm no se pueden leer: vuelve a escribir las llaves del"
-  echo "   bucket en ./secrets/ (paso anterior) y corre de nuevo este script."
+  echo "   Antes, detén limpio PostgreSQL (README, «Migrar un servidor que venía de Swarm»)."
+  echo "   Luego corre de nuevo este script."
   exit 1
 fi
 
 # ---- 3. Imágenes + arranque ------------------------------------------
-echo "🔨 Construyendo imágenes (5 servicios + frontend + archivador de logs)..."
+echo "🔨 Construyendo imágenes (5 servicios + frontend$([[ $ARCHIVO_LOGS == si ]] && echo ' + archivador de logs'))..."
 "${COMPOSE[@]}" build
 
 echo "🚀 Levantando SICOP (proyecto de Compose 'reclusorio')..."
@@ -106,7 +116,11 @@ echo "🚀 Levantando SICOP (proyecto de Compose 'reclusorio')..."
 
 echo
 echo "📜 Logs y trazabilidad: https://<servidor>/grafana/ (usuario ${GRAFANA_ADMIN_USER:-admin})"
-echo "🔐 Archivo cifrado de logs: ${LOG_ARCHIVE_S3_ENDPOINT}/${LOG_ARCHIVE_S3_BUCKET} (docker compose -f docker-compose.prod.yml logs log-archiver)"
+if [[ $ARCHIVO_LOGS == si ]]; then
+  echo "🔐 Archivo cifrado de logs: ${LOG_ARCHIVE_S3_ENDPOINT}/${LOG_ARCHIVE_S3_BUCKET} (docker compose -f docker-compose.prod.yml logs log-archiver)"
+else
+  echo "⚠️  Archivo cifrado de logs (P14) desactivado (sin LOG_ARCHIVE_S3_ENDPOINT en .env)."
+fi
 echo "✅ SICOP desplegado. Estado:"
 "${COMPOSE[@]}" ps
 echo

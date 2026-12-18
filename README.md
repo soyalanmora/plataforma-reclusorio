@@ -95,10 +95,12 @@ git clone <repo> && cd plataforma-reclusorio
 
 La primera corrida crea `.env` desde `.env.docker.example` y se detiene para
 que **cambies los secretos** (`JWT_SECRET`, `POSTGRES_PASSWORD`,
-`RABBITMQ_PASSWORD`, `S3_ACCESS_KEY/SECRET_KEY`); también pide las llaves del
-bucket de logs en `./secrets/` ([docs/ARCHIVO-LOGS.md](docs/ARCHIVO-LOGS.md)).
-Después construye las imágenes (5 servicios + frontend + archivador) y
-levanta `docker-compose.prod.yml` como el proyecto de Compose `reclusorio`.
+`RABBITMQ_PASSWORD`, `S3_ACCESS_KEY/SECRET_KEY`). Después construye las
+imágenes (5 servicios + frontend) y levanta `docker-compose.prod.yml` como el
+proyecto de Compose `reclusorio`. El archivo cifrado de logs (P14) es
+opcional: se activa al poner `LOG_ARCHIVE_*` en `.env` y las llaves del bucket
+en `./secrets/` ([docs/ARCHIVO-LOGS.md](docs/ARCHIVO-LOGS.md)); sin eso el
+script avisa y los logs solo quedan los 90 días de Loki.
 
 Los mapas necesitan `MAPBOX_ACCESS_TOKEN=pk.*` en `.env`: el script genera con
 él `apps/reclusorio-web/public/mapbox-config.js` (fuera de Git) antes de
@@ -128,10 +130,29 @@ registro público `POST /api/v1/auth/register`. Operación diaria:
 re-desplegar = `git pull` y volver a correr el script (Compose solo recrea los
 contenedores que cambiaron; cada uno se reinicia con un corte de segundos).
 
-Servidor que venía del stack de Swarm: el script se detiene y pide
-`docker stack rm reclusorio`. Los volúmenes (`reclusorio_*`) se conservan y
-Compose los reutiliza con el mismo nombre; solo hay que volver a escribir las
-llaves del bucket en `./secrets/` (los secretos de Swarm no se pueden leer).
+**Migrar un servidor que venía de Swarm** (sicop.io se migró así el
+18/12/2026): el script se detiene mientras exista el stack `reclusorio`. Los
+volúmenes (`reclusorio_*`) se conservan y Compose los reutiliza con el mismo
+nombre. Para no repetir el apagado sucio del 10/12/2026 (Swarm detiene
+PostgreSQL con SIGTERM y lo mata a los 10 s):
+
+```bash
+docker compose -f docker-compose.prod.yml build      # con el stack aún en línea
+for s in gateway-service auth-service reclusorio-service notification-service \
+         realtime-service reclusorio-web grafana; do
+  docker service scale reclusorio_$s=0 --detach=false  # nadie conectado a la BD
+done
+docker exec $(docker ps -qf name=reclusorio_postgres-primary) sh -c \
+  'PGPASSWORD=$POSTGRESQL_PASSWORD psql -h 127.0.0.1 -U $POSTGRESQL_USERNAME -d postgres -c CHECKPOINT'
+docker service scale reclusorio_postgres-replica=0 reclusorio_postgres-primary=0 --detach=false
+docker stack rm reclusorio                            # espera a que se vaya la red reclusorio_icms
+./scripts/deploy.sh
+```
+
+Si había archivo de logs, copia antes las llaves del bucket desde el
+contenedor del archivador (`/run/secrets/`) a `./secrets/`: los secretos de
+Swarm no se pueden leer de otra forma. En Compose PostgreSQL ya se detiene con
+SIGINT (apagado rápido y limpio) y 60 s de gracia.
 
 ### Trazabilidad: quién hizo qué
 
@@ -156,10 +177,10 @@ llaves del bucket en `./secrets/` (los secretos de Swarm no se pueden leer).
   lee de la réplica con el usuario `grafana_lector` (contraseña
   `GRAFANA_DB_PASSWORD`), que solo puede hacer SELECT sobre esas tablas y sobre
   `users(id, username, nombre)`; lo crea `infra/postgres/grafana-lector.sh`.
-- **Archivo cifrado de logs**: el servicio `log-archiver` copia cada día los
-  logs del día anterior, cifrados con la llave pública del custodio, a un
-  bucket S3 externo donde se conservan 1 año
-  ([docs/ARCHIVO-LOGS.md](docs/ARCHIVO-LOGS.md)).
+- **Archivo cifrado de logs** (opcional, con `LOG_ARCHIVE_*` en `.env`): el
+  servicio `log-archiver` copia cada día los logs del día anterior, cifrados
+  con la llave pública del custodio, a un bucket S3 externo donde se
+  conservan 1 año ([docs/ARCHIVO-LOGS.md](docs/ARCHIVO-LOGS.md)).
 
 ### Base de datos: primario y réplica
 
@@ -170,7 +191,8 @@ de `@icms/database`: el reporte consolidado de actividades
 (`GET /reportes/actividades`), los reportes de `reporting-service` y los
 dashboards de auditoría y bitácora de Grafana. La población por centro del
 dashboard y el mapa lee del primario para reflejar al instante cada ingreso
-o libertad.
+o libertad. Si la réplica deja de replicar (su healthcheck lo detecta), se
+reconstruye sin tocar el primario: [docs/RUNBOOK-REPLICA.md](docs/RUNBOOK-REPLICA.md).
 
 ## Arquitectura
 
