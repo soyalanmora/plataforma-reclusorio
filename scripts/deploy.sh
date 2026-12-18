@@ -1,15 +1,27 @@
 #!/usr/bin/env bash
 # =====================================================================
 # Despliegue a producción con Docker Compose — un solo comando:
-#   ./scripts/deploy.sh
+#   ./scripts/deploy.sh               # construye aquí las imágenes y levanta
+#   ./scripts/deploy.sh --sin-build   # usa las imágenes ya cargadas
 # Hace: valida .env y secretos → construye imágenes → docker compose up -d.
 # Idempotente: correrlo de nuevo actualiza (solo se recrean los contenedores
 # cuya imagen o configuración cambió).
+#
+# --sin-build: para servidores donde Docker no tiene salida a internet
+# (sicop.io, tras VPN) y no puede instalar dependencias al construir. Las
+# imágenes se construyen en otra máquina y se cargan con
+# ./scripts/enviar-imagenes.sh usuario@servidor.
 # =====================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 COMPOSE=(docker compose -f docker-compose.prod.yml)
+CONSTRUIR=si
+case "${1:-}" in
+  '') ;;
+  --sin-build) CONSTRUIR=no ;;
+  *) echo "Uso: $0 [--sin-build]"; exit 1 ;;
+esac
 
 # ---- 1. Configuración ------------------------------------------------
 if [[ ! -f .env ]]; then
@@ -108,11 +120,27 @@ if [[ "$(docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null)" == "acti
 fi
 
 # ---- 3. Imágenes + arranque ------------------------------------------
-echo "🔨 Construyendo imágenes (5 servicios + frontend$([[ $ARCHIVO_LOGS == si ]] && echo ' + archivador de logs'))..."
-"${COMPOSE[@]}" build
+if [[ $CONSTRUIR == si ]]; then
+  echo "🔨 Construyendo imágenes (5 servicios + frontend$([[ $ARCHIVO_LOGS == si ]] && echo ' + archivador de logs'))..."
+  "${COMPOSE[@]}" build
+else
+  echo "📦 --sin-build: se usan las imágenes icms/*:latest ya cargadas."
+  imagenes=(gateway-service auth-service reclusorio-service notification-service realtime-service reclusorio-web)
+  [[ $ARCHIVO_LOGS == si ]] && imagenes+=(log-archiver)
+  for img in "${imagenes[@]}"; do
+    if ! docker image inspect "icms/$img:latest" >/dev/null 2>&1; then
+      echo "❌ Falta la imagen icms/$img:latest. Cárgala con ./scripts/enviar-imagenes.sh"
+      exit 1
+    fi
+  done
+fi
 
 echo "🚀 Levantando SICOP (proyecto de Compose 'reclusorio')..."
-"${COMPOSE[@]}" up -d --remove-orphans
+if [[ $CONSTRUIR == si ]]; then
+  "${COMPOSE[@]}" up -d --remove-orphans
+else
+  "${COMPOSE[@]}" up -d --remove-orphans --no-build
+fi
 
 echo
 echo "📜 Logs y trazabilidad: https://<servidor>/grafana/ (usuario ${GRAFANA_ADMIN_USER:-admin})"

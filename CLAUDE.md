@@ -102,6 +102,8 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
 pnpm docker:dev            # infra + servicios (hot-reload) — Docker Desktop ≥8GB
 pnpm infra:up && pnpm serve  # alternativa: infra en docker, servicios en host
 ./scripts/deploy.sh        # PRODUCCIÓN en el servidor (Docker Compose)
+./scripts/enviar-imagenes.sh usuario@servidor  # sicop.io: su Docker no tiene internet;
+                           # build aquí + docker load allá, luego deploy.sh --sin-build
 npx nx build|test <svc>    # por servicio; pnpm lint para todo
 pnpm migration:generate -d apps/reclusorio-service/src/data-source.ts src/migrations/X
 ```

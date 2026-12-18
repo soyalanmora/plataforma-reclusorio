@@ -102,6 +102,16 @@ opcional: se activa al poner `LOG_ARCHIVE_*` en `.env` y las llaves del bucket
 en `./secrets/` ([docs/ARCHIVO-LOGS.md](docs/ARCHIVO-LOGS.md)); sin eso el
 script avisa y los logs solo quedan los 90 días de Loki.
 
+**Servidor sin salida a internet desde Docker** (sicop.io, tras VPN): el
+build no puede instalar dependencias ahí. Se construye en otra máquina con
+Docker e internet, en el mismo commit que el servidor, y se cargan las imágenes
+por SSH; luego se levanta sin construir:
+
+```bash
+./scripts/enviar-imagenes.sh usuario@sicop.io       # en tu máquina
+./scripts/deploy.sh --sin-build                     # en el servidor
+```
+
 Los mapas necesitan `MAPBOX_ACCESS_TOKEN=pk.*` en `.env`: el script genera con
 él `apps/reclusorio-web/public/mapbox-config.js` (fuera de Git) antes de
 construir la imagen del frontend. Sin token la app funciona, pero los paneles
@@ -137,7 +147,7 @@ nombre. Para no repetir el apagado sucio del 10/12/2026 (Swarm detiene
 PostgreSQL con SIGTERM y lo mata a los 10 s):
 
 ```bash
-docker compose -f docker-compose.prod.yml build      # con el stack aún en línea
+docker compose -f docker-compose.prod.yml build      # con el stack aún en línea (o enviar-imagenes.sh)
 for s in gateway-service auth-service reclusorio-service notification-service \
          realtime-service reclusorio-web grafana; do
   docker service scale reclusorio_$s=0 --detach=false  # nadie conectado a la BD
@@ -146,7 +156,7 @@ docker exec $(docker ps -qf name=reclusorio_postgres-primary) sh -c \
   'PGPASSWORD=$POSTGRESQL_PASSWORD psql -h 127.0.0.1 -U $POSTGRESQL_USERNAME -d postgres -c CHECKPOINT'
 docker service scale reclusorio_postgres-replica=0 reclusorio_postgres-primary=0 --detach=false
 docker stack rm reclusorio                            # espera a que se vaya la red reclusorio_icms
-./scripts/deploy.sh
+./scripts/deploy.sh                                   # --sin-build si las imágenes se enviaron
 ```
 
 Si había archivo de logs, copia antes las llaves del bucket desde el
