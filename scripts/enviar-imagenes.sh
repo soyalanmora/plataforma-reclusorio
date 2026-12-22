@@ -4,7 +4,10 @@
 # servidor cuyo Docker no tiene salida a internet (sicop.io, tras VPN): ahí
 # `pnpm install` / `npm install` no pueden correr durante el build.
 #
-#   ./scripts/enviar-imagenes.sh usuario@servidor [ruta-del-repo]
+#   ./scripts/enviar-imagenes.sh usuario@servidor [ruta-del-repo] [servicio...]
+#
+# Sin servicios manda los seis; p. ej. solo el front (~90 MB en vez de ~3.8 GB):
+#   ./scripts/enviar-imagenes.sh usuario@servidor /opt/plataforma-reclusorio reclusorio-web
 #
 # Luego, en el servidor:  ./scripts/deploy.sh --sin-build
 #
@@ -15,9 +18,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-DESTINO=${1:?Uso: $0 usuario@servidor [ruta-del-repo]}
+DESTINO=${1:?Uso: $0 usuario@servidor [ruta-del-repo] [servicio...]}
 REPO=${2:-/opt/plataforma-reclusorio}
 SERVICIOS=(gateway-service auth-service reclusorio-service notification-service realtime-service reclusorio-web)
+if (( $# > 2 )); then SERVICIOS=("${@:3}"); fi
 MAPBOX=apps/reclusorio-web/public/mapbox-config.js
 
 if [[ -n "$(git status --porcelain)" ]]; then

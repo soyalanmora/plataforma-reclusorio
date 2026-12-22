@@ -112,6 +112,11 @@ por SSH; luego se levanta sin construir:
 ./scripts/deploy.sh --sin-build                     # en el servidor
 ```
 
+Si solo cambió el front, se manda únicamente su imagen (~90 MB en vez de
+~3.8 GB): `./scripts/enviar-imagenes.sh usuario@sicop.io /opt/plataforma-reclusorio reclusorio-web`.
+Una pestaña abierta desde antes del despliegue se recarga sola al navegar
+(`core/version-nueva.ts`), porque los `chunk-*.js` viejos ya no existen.
+
 Los mapas necesitan `MAPBOX_ACCESS_TOKEN=pk.*` en `.env`: el script genera con
 él `apps/reclusorio-web/public/mapbox-config.js` (fuera de Git) antes de
 construir la imagen del frontend. Sin token la app funciona, pero los paneles
