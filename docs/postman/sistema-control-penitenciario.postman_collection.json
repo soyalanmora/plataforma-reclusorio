@@ -2052,6 +2052,62 @@
             },
             "description": "Descartar el registro (validación inicial P10, una sola vez)"
           }
+        },
+        {
+          "name": "Configuración del recordatorio de audiencias (P16)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audiencias/alertas/configuracion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audiencias",
+                "alertas",
+                "configuracion"
+              ]
+            },
+            "description": "Recordatorio \"Audiencia próxima\" a la campana de todos los usuarios (P16). Sin ajuste guardado: activo y 1 día antes. Requiere `catalogos:administrar`."
+          }
+        },
+        {
+          "name": "Ajustar el recordatorio: activo y anticipaciones en minutos (P16)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activa\": true,\n  \"anticipacionesMinutos\": [\n    1440,\n    120\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/audiencias/alertas/configuracion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "audiencias",
+                "alertas",
+                "configuracion"
+              ]
+            },
+            "description": "1 a 3 avisos, cada uno de 5 a 43200 minutos (30 días) antes, sin repetir. El ejemplo avisa 1 día y 2 horas antes. `activa=false` detiene los recordatorios. Requiere `catalogos:administrar`."
+          }
         }
       ]
     },
@@ -2838,6 +2894,46 @@
               ]
             },
             "description": "Reporte consolidado de actividades por periodo [desde, hasta) con estado de validación (P10)"
+          }
+        },
+        {
+          "name": "Reporte de actividades en Excel: resumen y una hoja por módulo, sin identificadores",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reportes/actividades/excel?desde=2026-01-01&hasta=2026-12-31&zona=America/Mexico_City",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reportes",
+                "actividades",
+                "excel"
+              ],
+              "query": [
+                {
+                  "key": "desde",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "hasta",
+                  "value": "2026-12-31"
+                },
+                {
+                  "key": "zona",
+                  "value": "America/Mexico_City"
+                },
+                {
+                  "key": "modulo",
+                  "value": "audiencias",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Descarga un .xlsx (usar «Send and Download»). Hoja Resumen (periodo, generado por, conteo por módulo y estado) y una hoja por módulo con sus columnas, fechas en la zona indicada (por defecto `ZONA_HORARIA` del servidor o America/Mexico_City)."
           }
         }
       ]

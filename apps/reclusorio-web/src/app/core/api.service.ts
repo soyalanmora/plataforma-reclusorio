@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ApiEnvelope } from './models';
 
@@ -50,6 +50,20 @@ export class ApiService {
     return firstValueFrom(this.http.delete(url)).then(() => undefined);
   }
 
+  /**
+   * Descarga binaria (p. ej. Excel), sin sobre `{ success, data }`. Si falla,
+   * el problem+json llega como Blob: se convierte para que `mensajeDe` lo lea.
+   */
+  async descargar(url: string, params?: Params): Promise<Blob> {
+    try {
+      return await firstValueFrom(
+        this.http.get(url, { params: aHttpParams(params), responseType: 'blob' }),
+      );
+    } catch (err) {
+      throw await errorDeBlob(err);
+    }
+  }
+
   /** Subida multipart (archivos → MinIO vía backend). */
   postForm<T>(url: string, form: FormData): Promise<T> {
     return firstValueFrom(this.http.post<ApiEnvelope<T>>(url, form)).then((r) => r.data);
@@ -64,6 +78,21 @@ export function limpiarCuerpo<T extends object>(body: T): Partial<T> {
     (limpio as Record<string, unknown>)[clave] = valor;
   }
   return limpio;
+}
+
+async function errorDeBlob(err: unknown): Promise<unknown> {
+  if (!(err instanceof HttpErrorResponse) || !(err.error instanceof Blob)) return err;
+  try {
+    return new HttpErrorResponse({
+      error: JSON.parse(await err.error.text()),
+      headers: err.headers,
+      status: err.status,
+      statusText: err.statusText,
+      url: err.url ?? undefined,
+    });
+  } catch {
+    return err;
+  }
 }
 
 function aHttpParams(params?: Params): HttpParams | undefined {

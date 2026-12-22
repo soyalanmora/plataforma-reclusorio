@@ -51,8 +51,8 @@ function fechaLocal(fecha: Date): string {
 /**
  * Reporte de actividades: periodo [desde, hasta) con atajo "Hoy" (00:00 del
  * día en curso a 00:00 del siguiente), listado consolidado o segmentado por
- * módulo con el estado de validación (P10) y exportación CSV con todos los
- * detalles de los registros filtrados.
+ * módulo con el estado de validación (P10) y exportación a Excel (resumen y
+ * una hoja por módulo, en lenguaje de usuario y sin identificadores).
  */
 @Component({
   selector: 'rw-reportes',
@@ -80,7 +80,12 @@ export class ReportesComponent {
   readonly filas = signal<FilaReporte[]>([]);
   readonly consultado = signal(false);
   readonly cargando = signal(false);
+  readonly exportando = signal(false);
   readonly error = signal<string | null>(null);
+
+  /** Parámetros del último reporte generado: el Excel exporta ESO, no el formulario. */
+  private ultimaConsulta: Record<string, string | undefined> | null = null;
+  private nombreExcel = 'reporte-actividades.xlsx';
 
   readonly resumen = computed(() => {
     const conteo = { total: this.filas().length, PENDIENTE: 0, CONFIRMADO: 0, DESCARTADO: 0 };
@@ -136,13 +141,14 @@ export class ReportesComponent {
     this.cargando.set(true);
     this.error.set(null);
     try {
-      this.filas.set(
-        await this.api.get<FilaReporte[]>('/api/v1/reportes/actividades', {
-          desde: fechaParaApi(this.desde),
-          hasta: fechaParaApi(this.hasta),
-          modulo: this.modulo || undefined,
-        }),
-      );
+      const consulta = {
+        desde: fechaParaApi(this.desde),
+        hasta: fechaParaApi(this.hasta),
+        modulo: this.modulo || undefined,
+      };
+      this.filas.set(await this.api.get<FilaReporte[]>('/api/v1/reportes/actividades', consulta));
+      this.ultimaConsulta = consulta;
+      this.nombreExcel = `reporte-actividades_${this.desde.slice(0, 10)}_${this.hasta.slice(0, 10)}.xlsx`;
       this.consultado.set(true);
     } catch (err) {
       this.toast.error(
@@ -153,42 +159,28 @@ export class ReportesComponent {
     }
   }
 
-  /** Exporta lo filtrado a CSV con TODOS los detalles y el estado (P10). */
-  exportarCsv(): void {
-    const filas = this.filas();
-    const clavesDetalle = [...new Set(filas.flatMap((f) => Object.keys(f.detalle)))].sort();
-    const encabezados = [
-      'modulo',
-      'id',
-      'fecha',
-      'persona',
-      'idPersona',
-      'estadoRevision',
-      ...clavesDetalle,
-    ];
-    const lineas = [encabezados.join(',')];
-    for (const f of filas) {
-      const base = [
-        this.etiquetaModulo(f.modulo),
-        f.id,
-        new Date(f.fecha).toISOString(),
-        f.persona ?? '',
-        f.idPersona ?? '',
-        f.estadoRevision,
-      ];
-      const detalle = clavesDetalle.map((k) => f.detalle[k] ?? '');
-      lineas.push([...base, ...detalle].map(escaparCsv).join(','));
+  /**
+   * Excel generado en el backend: hoja "Resumen" (periodo, conteos por módulo
+   * y estado) y una hoja por módulo con sus columnas, sin IDs, fechas en la
+   * zona horaria del navegador.
+   */
+  async exportarExcel(): Promise<void> {
+    if (!this.ultimaConsulta || this.exportando()) return;
+    this.exportando.set(true);
+    try {
+      const archivo = await this.api.descargar('/api/v1/reportes/actividades/excel', {
+        ...this.ultimaConsulta,
+        zona: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      const enlace = document.createElement('a');
+      enlace.href = URL.createObjectURL(archivo);
+      enlace.download = this.nombreExcel;
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+    } catch (err) {
+      this.toast.error(mensajeDe(err));
+    } finally {
+      this.exportando.set(false);
     }
-    // BOM para que Excel respete acentos.
-    const blob = new Blob(['﻿' + lineas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const enlace = document.createElement('a');
-    enlace.href = URL.createObjectURL(blob);
-    enlace.download = `reporte-actividades_${this.desde.replace(/[:T]/g, '-')}_${this.hasta.replace(/[:T]/g, '-')}.csv`;
-    enlace.click();
-    URL.revokeObjectURL(enlace.href);
   }
-}
-
-function escaparCsv(valor: string): string {
-  return /[",\n\r]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor;
 }

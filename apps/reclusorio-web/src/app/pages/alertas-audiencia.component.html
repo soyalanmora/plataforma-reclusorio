@@ -1,0 +1,103 @@
+<div class="mx-auto max-w-3xl space-y-5">
+  <div>
+    <p class="etiqueta">Configuración</p>
+    <h2 class="text-2xl font-bold text-slate-100">Recordatorio de audiencias</h2>
+    <p class="mt-1 max-w-xl text-sm text-slate-500">
+      Antes de cada audiencia registrada con fecha futura (o de la fecha de la siguiente audiencia)
+      llega el aviso <strong class="text-slate-300">Audiencia próxima</strong> a la campana de todos
+      los usuarios, con la persona, la fecha y el juzgado. El ajuste aplica a todo el sistema.
+    </p>
+  </div>
+
+  @if (cargando()) {
+    <div class="panel flex items-center gap-2 p-6 text-sm text-slate-500">
+      <rw-icono nombre="cargando" [tamano]="16" /> Cargando configuración…
+    </div>
+  } @else {
+    @if (vigente(); as v) {
+      <div class="panel flex flex-wrap items-center gap-2 p-4 text-sm">
+        <span class="text-slate-500">Vigente:</span>
+        @if (v.activa) {
+          <span class="chip-ok">activo</span>
+          @for (m of v.anticipacionesMinutos; track m) {
+            <span class="chip-neon">{{ describir(m) }} antes</span>
+          }
+        } @else {
+          <span class="chip-apagado">desactivado</span>
+        }
+      </div>
+    }
+
+    <form class="panel space-y-5 p-6" (ngSubmit)="guardar()">
+      <label class="flex items-center gap-3 text-sm text-slate-200">
+        <input
+          type="checkbox"
+          class="h-4 w-4 accent-neon"
+          name="activa"
+          [ngModel]="activa()"
+          (ngModelChange)="activa.set($event)"
+        />
+        Enviar recordatorios de audiencia
+      </label>
+
+      <fieldset class="space-y-3" [disabled]="!activa()" [class.opacity-50]="!activa()">
+        <legend class="campo-etiqueta">
+          Avisar con anticipación ({{ anticipaciones().length }} de {{ maximoAvisos }})
+        </legend>
+        @for (a of anticipaciones(); track $index; let i = $index) {
+          <div class="flex flex-wrap items-center gap-2">
+            <input
+              class="campo w-28"
+              type="number"
+              min="1"
+              step="1"
+              required
+              [name]="'cantidad' + i"
+              [attr.aria-label]="'Cantidad del aviso ' + (i + 1)"
+              [ngModel]="a.cantidad"
+              (ngModelChange)="cambiar(i, { cantidad: $event })"
+            />
+            <select
+              class="campo w-36"
+              [name]="'unidad' + i"
+              [attr.aria-label]="'Unidad del aviso ' + (i + 1)"
+              [ngModel]="a.unidad"
+              (ngModelChange)="cambiar(i, { unidad: $event })"
+            >
+              <option value="minutos">minutos</option>
+              <option value="horas">horas</option>
+              <option value="dias">días</option>
+            </select>
+            <span class="text-sm text-slate-500">antes</span>
+            @if (anticipaciones().length > 1) {
+              <button
+                class="btn-secundario btn-mini"
+                type="button"
+                [attr.aria-label]="'Quitar aviso ' + (i + 1)"
+                (click)="quitar(i)"
+              >
+                <rw-icono nombre="eliminar" [tamano]="14" /> Quitar
+              </button>
+            }
+          </div>
+        }
+        @if (anticipaciones().length < maximoAvisos) {
+          <button class="btn-secundario btn-mini" type="button" (click)="agregar()">
+            <rw-icono nombre="agregar" [tamano]="14" /> Agregar aviso
+          </button>
+        }
+        <p class="text-xs text-slate-500">
+          De 5 minutos a 30 días. Por ejemplo, 1 día y 2 horas antes. Si una audiencia se registra
+          cuando ya pasó la hora de un aviso, se manda uno solo.
+        </p>
+      </fieldset>
+
+      <div class="flex justify-end border-t border-borde pt-4">
+        <button class="btn-primario" type="submit" [disabled]="guardando()">
+          <rw-icono [nombre]="guardando() ? 'cargando' : 'guardar'" [tamano]="16" />
+          {{ guardando() ? 'Guardando…' : 'Guardar' }}
+        </button>
+      </div>
+    </form>
+  }
+</div>

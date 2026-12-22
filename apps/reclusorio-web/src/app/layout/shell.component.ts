@@ -28,6 +28,7 @@ const MENU: ItemMenu[] = [
   { ruta: '/elementos', etiqueta: 'Elementos', icono: 'elementos', permiso: 'elementos:consultar' },
   { ruta: '/reportes', etiqueta: 'Reportes', icono: 'reportes', permiso: 'personas:consultar' },
   { ruta: '/catalogos', etiqueta: 'Catálogos', icono: 'catalogos', permiso: 'catalogos:administrar' },
+  { ruta: '/alertas', etiqueta: 'Alertas', icono: 'temporizador', permiso: 'catalogos:administrar' },
   { ruta: '/usuarios', etiqueta: 'Usuarios', icono: 'configuracion_usuario', permiso: 'users:read' },
   { ruta: '/notificaciones', etiqueta: 'Notificaciones', icono: 'notificaciones' },
   { ruta: '/cuenta', etiqueta: 'Mi cuenta', icono: 'cuenta' },

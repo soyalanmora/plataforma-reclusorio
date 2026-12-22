@@ -5,7 +5,7 @@
       <h2 class="text-2xl font-bold text-slate-100">Reporte de actividades</h2>
       <p class="mt-1 max-w-xl text-sm text-slate-500">
         Consolidado de ingresos/libertades, movimientos, audiencias, traslados e incidencias en el
-        periodo elegido, con su estado de validación. El CSV exportado incluye todos los detalles.
+        periodo elegido, con su estado de validación. El Excel incluye un resumen y una hoja por módulo.
       </p>
     </div>
     @if (consultado()) {
@@ -78,11 +78,11 @@
         <button
           class="btn-primario btn-mini"
           type="button"
-          [disabled]="filas().length === 0"
-          (click)="exportarCsv()"
+          [disabled]="filas().length === 0 || exportando()"
+          (click)="exportarExcel()"
         >
-          <rw-icono nombre="descargar" [tamano]="15" />
-          Exportar CSV
+          <rw-icono [nombre]="exportando() ? 'cargando' : 'descargar'" [tamano]="15" />
+          {{ exportando() ? 'Generando Excel…' : 'Exportar Excel' }}
         </button>
       </div>
 

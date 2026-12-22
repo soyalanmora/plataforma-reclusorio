@@ -74,6 +74,8 @@ export class PersonaDetailComponent {
 
   /** Enlazado desde el parámetro de la ruta (withComponentInputBinding). */
   readonly idPersona = input.required<string>();
+  /** `?pestana=audiencias` (p. ej. desde el aviso "Audiencia próxima") abre esa pestaña. */
+  readonly pestanaInicial = input<string | undefined>(undefined, { alias: 'pestana' });
 
   readonly persona = signal<PersonaDetalle | null>(null);
   readonly error = signal<string | null>(null);
@@ -94,6 +96,11 @@ export class PersonaDetailComponent {
     effect(() => {
       const id = this.idPersona();
       if (id) void this.cargar(id);
+    });
+    effect(() => {
+      const solicitada = this.pestanaInicial();
+      const valida = PESTANAS.find((p) => p.clave === solicitada);
+      if (valida) this.pestana.set(valida.clave);
     });
   }
 

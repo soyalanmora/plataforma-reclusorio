@@ -1,10 +1,14 @@
-import { Controller, Get, Injectable, Module, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Injectable, Module, Query, Res } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
-import { IsDateString, IsIn, IsOptional } from 'class-validator';
-import { RequirePermissions } from '@icms/auth';
+import { IsDateString, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import type { Response } from 'express';
+import { AuthenticatedUser, CurrentUser, RequirePermissions } from '@icms/auth';
+import { BusinessRuleException } from '@icms/common';
 import { consultarEnReplica } from '@icms/database';
+import { generarExcelActividades } from './reporte-excel';
+import { zonaHoraria } from '../comun/zona-horaria';
 
 export const MODULOS_REPORTE = [
   'ingresos-egresos',
@@ -23,6 +27,13 @@ class ReporteQuery {
   /** Omitir para consolidar todos los módulos. */
   @IsOptional() @IsIn(MODULOS_REPORTE as unknown as string[]) modulo?: ModuloReporte;
 }
+
+class ReporteExcelQuery extends ReporteQuery {
+  /** Zona horaria IANA del usuario (p. ej. America/Mexico_City) para las fechas del archivo. */
+  @IsOptional() @IsString() @MaxLength(64) zona?: string;
+}
+
+const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export interface FilaReporte {
   modulo: ModuloReporte;
@@ -50,6 +61,25 @@ export class ReportesService {
   /** Corre en la réplica de lectura: es un reporte (ver consultarEnReplica). */
   actividades(query: ReporteQuery): Promise<FilaReporte[]> {
     return consultarEnReplica(this.dataSource, (db) => this.consultarActividades(db, query));
+  }
+
+  /** Excel profesional del mismo reporte: resumen + una hoja por módulo, sin IDs. */
+  async excel(query: ReporteExcelQuery, usuario?: AuthenticatedUser): Promise<Buffer> {
+    const zona = query.zona || zonaHoraria();
+    try {
+      new Intl.DateTimeFormat('es-MX', { timeZone: zona });
+    } catch {
+      throw new BusinessRuleException(`Zona horaria no válida: ${zona}`);
+    }
+    const filas = await this.actividades({ desde: query.desde, hasta: query.hasta, modulo: query.modulo });
+    return generarExcelActividades({
+      filas,
+      desde: new Date(query.desde),
+      hasta: new Date(query.hasta),
+      modulo: query.modulo,
+      zona,
+      generadoPor: usuario?.username,
+    });
   }
 
   private async consultarActividades(db: EntityManager, query: ReporteQuery): Promise<FilaReporte[]> {
@@ -215,6 +245,32 @@ export class ReportesController {
   })
   actividades(@Query() query: ReporteQuery) {
     return this.service.actividades(query);
+  }
+
+  /**
+   * Binario: se responde directo con `res` para que no lo envuelva el sobre
+   * `{ success, data }` del ResponseInterceptor.
+   */
+  @Get('actividades/excel')
+  @RequirePermissions('personas:consultar')
+  @ApiProduces(TIPO_XLSX)
+  @ApiOperation({
+    summary: 'Reporte de actividades en Excel: resumen y una hoja por módulo, sin identificadores',
+  })
+  async actividadesExcel(
+    @Query() query: ReporteExcelQuery,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    const archivo = await this.service.excel(query, usuario);
+    const dia = (iso: string) => new Date(iso).toISOString().slice(0, 10);
+    res.setHeader('Content-Type', TIPO_XLSX);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="reporte-actividades_${dia(query.desde)}_${dia(query.hasta)}.xlsx"`,
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(archivo);
   }
 }
 

@@ -106,6 +106,14 @@ export const appRoutes: Route[] = [
           import('./pages/catalogos/catalogos.component').then((m) => m.CatalogosComponent),
       },
       {
+        // P16: recordatorio de audiencias, ajuste global del administrador.
+        path: 'alertas',
+        canActivate: [permisoGuard],
+        data: { permiso: 'catalogos:administrar' },
+        loadComponent: () =>
+          import('./pages/alertas-audiencia.component').then((m) => m.AlertasAudienciaComponent),
+      },
+      {
         path: 'reportes',
         canActivate: [permisoGuard],
         data: { permiso: 'personas:consultar' },

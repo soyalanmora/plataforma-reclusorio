@@ -32,6 +32,9 @@ import { PersonaFechaRegistro1786600000000 } from '../migrations/1786600000000-P
 import { TrasladoCentroOrigen1786700000000 } from '../migrations/1786700000000-TrasladoCentroOrigen';
 import { Bitacora1786800000000 } from '../migrations/1786800000000-Bitacora';
 import { AdscripcionesCatalogo1786900000000 } from '../migrations/1786900000000-AdscripcionesCatalogo';
+import { ConfiguracionAlertas1787000000000 } from '../migrations/1787000000000-ConfiguracionAlertas';
+import { AlertaAudiencia, Configuracion } from './entities/configuracion.entities';
+import { AlertasAudienciaModule } from './alertas/alertas-audiencia.module';
 import { Bitacora } from './bitacora/bitacora.entity';
 import { BitacoraModule } from './bitacora/bitacora.module';
 
@@ -51,7 +54,8 @@ import { BitacoraModule } from './bitacora/bitacora.module';
     MessagingModule.forRoot(),
     DatabaseModule.forRoot({
       database: 'reclusorio',
-      entities: [...ENTIDADES_RECLUSORIO, Bitacora, OutboxEvent, InboxEvent],
+      // Configuracion y AlertaAudiencia: P16, fuera del Modelo de Datos (como Bitacora).
+      entities: [...ENTIDADES_RECLUSORIO, Bitacora, Configuracion, AlertaAudiencia, OutboxEvent, InboxEvent],
       // Como clase importada para que webpack la incluya en el bundle; en
       // producción se ejecuta al arrancar (en dev el esquema lo crea synchronize).
       migrations: [
@@ -63,6 +67,7 @@ import { BitacoraModule } from './bitacora/bitacora.module';
         TrasladoCentroOrigen1786700000000,
         Bitacora1786800000000,
         AdscripcionesCatalogo1786900000000,
+        ConfiguracionAlertas1787000000000,
       ],
     }),
     OutboxModule.forRoot({ withRelay: true }),
@@ -76,6 +81,7 @@ import { BitacoraModule } from './bitacora/bitacora.module';
     ReportesModule,
     ArchivosModule,
     BitacoraModule,
+    AlertasAudienciaModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

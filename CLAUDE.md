@@ -38,6 +38,12 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
 - **Adscripciones (P15, 22/12/2026)**: catálogo administrable `adscripciones`
   FUERA del modelo v1.0; `elementos.idAdscripcion` reemplazó al texto libre
   `adscripcion` (migración `1786900000000`). No hay catálogo oficial público.
+- **Recordatorio de audiencias (P16, 22/12/2026)**: tablas técnicas
+  `configuracion` y `alertas_audiencia` FUERA del modelo (migración
+  `1787000000000`). Un cron (`@nestjs/schedule`) en reclusorio-service corre
+  cada minuto y difunde «Audiencia próxima» a todos los usuarios; un admin lo
+  ajusta en `/alertas` (1 a 3 avisos, por defecto 1 día antes). El reporte de
+  actividades se exporta a Excel (`/reportes/actividades/excel`, sin IDs).
 - **Pendientes P1–P7** (decisiones del equipo, ver PLAN): listados faltantes de
   3 catálogos, valores ENUM Gender/MaritalStatus, baja de personas, políticas
   de archivos y contraseñas. P5 (bitácora de dominio) APROBADA 25/09/2026.
