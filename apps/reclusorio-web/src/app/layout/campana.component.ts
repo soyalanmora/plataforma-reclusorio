@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  ElementRef,
+  HostListener,
+  inject,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { NotificacionesService } from '../core/notificaciones.service';
@@ -39,9 +47,6 @@ import { IconoComponent } from '../shared/icono.component';
       </button>
 
       @if (abierto()) {
-        <!-- Cierre al hacer clic fuera -->
-        <div class="fixed inset-0 z-30" (click)="abierto.set(false)"></div>
-
         <div
           class="glass-popover absolute right-0 top-9 z-40 w-96 overflow-hidden rounded-2xl"
         >
@@ -127,6 +132,7 @@ export class CampanaComponent {
   readonly notificaciones = inject(NotificacionesService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly abierto = signal(false);
   readonly cargando = signal(false);
@@ -144,6 +150,24 @@ export class CampanaComponent {
       const viva = this.notificaciones.ultimaEnVivo();
       if (viva && this.abierto()) void this.cargar(1);
     });
+  }
+
+  /**
+   * Cierre al hacer clic en cualquier otra parte de la pantalla. No sirve una
+   * capa `fixed inset-0`: el `backdrop-filter` del navbar (.glass-topbar) la
+   * encierra en la barra y solo detectaba clics sobre ella. composedPath()
+   * conserva la ruta aunque el clic haya repintado el panel.
+   */
+  @HostListener('document:click', ['$event'])
+  clicFuera(evento: MouseEvent): void {
+    if (this.abierto() && !evento.composedPath().includes(this.host.nativeElement)) {
+      this.abierto.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  cerrarConEscape(): void {
+    if (this.abierto()) this.abierto.set(false);
   }
 
   alternar(): void {
