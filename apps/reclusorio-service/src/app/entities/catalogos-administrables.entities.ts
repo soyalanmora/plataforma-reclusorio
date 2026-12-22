@@ -142,6 +142,24 @@ export class Autoridad extends CatalogoAdministrableBase {
   }
 }
 
+/**
+ * Adscripción de los elementos del padrón (P15, indicación directa 22/12/2026,
+ * FUERA del Modelo de Datos v1.0): reemplaza el texto libre
+ * `elementos.adscripcion` por `elementos.idAdscripcion`. No hay catálogo
+ * oficial público de adscripciones policiales; los valores iniciales salen de
+ * lo ya capturado en el padrón (migración 1786900000000) y se administran aquí.
+ */
+@Entity('adscripciones')
+export class Adscripcion extends CatalogoAdministrableBase {
+  @PrimaryColumn('uuid')
+  idAdscripcion!: string;
+
+  @BeforeInsert()
+  asignarId(): void {
+    if (!this.idAdscripcion) this.idAdscripcion = uuidv7();
+  }
+}
+
 export const CATALOGOS_ADMINISTRABLES = [
   Delito,
   Centro,
@@ -151,4 +169,5 @@ export const CATALOGOS_ADMINISTRABLES = [
   TipoAudiencia,
   TipoIncidencia,
   Autoridad,
+  Adscripcion,
 ];

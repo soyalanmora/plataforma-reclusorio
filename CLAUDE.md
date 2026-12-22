@@ -35,6 +35,9 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
   `core/persona-opciones.data.ts` (gentilicios de Wikipedia; CIUO-08 vía ESCO).
   Se regeneran con `python3 tools/catalogos/generar-catalogos.py`; los selects
   siguen admitiendo captura manual.
+- **Adscripciones (P15, 22/12/2026)**: catálogo administrable `adscripciones`
+  FUERA del modelo v1.0; `elementos.idAdscripcion` reemplazó al texto libre
+  `adscripcion` (migración `1786900000000`). No hay catálogo oficial público.
 - **Pendientes P1–P7** (decisiones del equipo, ver PLAN): listados faltantes de
   3 catálogos, valores ENUM Gender/MaritalStatus, baja de personas, políticas
   de archivos y contraseñas. P5 (bitácora de dominio) APROBADA 25/09/2026.

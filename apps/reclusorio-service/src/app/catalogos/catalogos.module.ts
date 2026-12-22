@@ -18,6 +18,7 @@ import { DatabaseModule } from '@icms/database';
 import { BusinessRuleException, EntityNotFoundException, paginate } from '@icms/common';
 import { RequirePermissions } from '@icms/auth';
 import {
+  Adscripcion,
   Autoridad,
   CATALOGOS_ADMINISTRABLES,
   Centro,
@@ -51,6 +52,8 @@ const ADMINISTRABLES: Record<string, { entidad: ObjectType<object>; pk: string }
   tipo_audiencia: { entidad: TipoAudiencia, pk: 'idTipoAudiencia' },
   tipo_incidencia: { entidad: TipoIncidencia, pk: 'idTipoIncidencia' },
   autoridad: { entidad: Autoridad, pk: 'idAutoridad' },
+  // P15 (22/12/2026): adscripción de elementos, fuera del Modelo de Datos v1.0.
+  adscripciones: { entidad: Adscripcion, pk: 'idAdscripcion' },
 };
 
 /** Catálogos FIJOS: solo consulta; jamás se editan por interfaz (RF-CAT-008/009). */

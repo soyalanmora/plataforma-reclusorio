@@ -17,7 +17,7 @@ restricción verificada en la base de datos.
 | RF-GEN-004 | Validación DTO backend + reglas en services (autoridad final); QA 03/09 (reemplaza al 31/08): `fechaNacimiento` no admite fechas futuras — hoy sí se permite (`validarFechaNacimiento` en crear y modificar); `numeroTelefono` acotado a 10 dígitos (DTOs) | E2E (futura → 422; teléfono >10 → 400) |
 | RF-GEN-005 | Errores RFC 9457 `application/problem+json` sin detalles internos | E2E + UT plataforma |
 | RF-GEN-006 | 5 tablas asociativas con PK compuesta | BD + E2E |
-| RF-GEN-007 / RF-ELE-001..005 | `GET /elementos/coincidencias` (número → nombre+adscripción), alta condicionada, asociaciones sin duplicar; QA 31/08: `GET /elementos/adscripciones` (catálogo DERIVADO de valores distintos del padrón, sin tabla nueva) consumido por el select con escritura libre del módulo Elementos | E2E completo (adscripción nueva aparece en el derivado) |
+| RF-GEN-007 / RF-ELE-001..005 | `GET /elementos/coincidencias` (número → nombre y/o `idAdscripcion`), alta condicionada, asociaciones sin duplicar; QA 31/08: catálogo DERIVADO `GET /elementos/adscripciones`, **reemplazado (P15, 22/12/2026)** por el catálogo administrable `adscripciones` (`elementos.idAdscripcion`, solo valores activos en altas/cambios, nombre en las respuestas) con select en el módulo Elementos y en el buscador de elementos | E2E 22/12: 18/18 por API (alta, dedup, búsqueda, cambio, desactivación con histórico, quitar, validaciones, bitácora); migración probada con datos (variantes unificadas + `down`) y `schema:log` sin diferencias |
 | RF-GEN-008 | `Persona.edad` getter calculado; sin columna. QA 31/08: edad visible EN VIVO al capturar la fecha (`persona-form`) y respaldo calculado en cliente (`core/edad.ts`) en listado y detalle | UT + E2E (edad 36 en alta, listado y detalle) |
 | RF-GEN-009 / RF-ARC-003 | Exclusividad: validación backend + `CHECK num_nonnulls(...)=1` | E2E (0 y 2 refs → 422) + BD |
 | RF-GEN-010 | Esquema exacto del modelo; pendientes P1-P8 registrados sin asumir | revisión |
@@ -51,7 +51,7 @@ restricción verificada en la base de datos.
 
 Las anotaciones «QA 31/08» corresponden a la ronda de observaciones del equipo
 (commit `705b82e`, verificación E2E 20/20); las decisiones tomadas en esa ronda
-(teléfono a 10 dígitos, catálogo derivado de adscripciones) están registradas
+(teléfono a 10 dígitos, catálogo derivado de adscripciones —sustituido por P15—) están registradas
 en `docs/PLAN-SICOP.md` §4 «Ajustes de la ronda de QA».
 
 ## Pendientes que siguen requiriendo decisión del equipo

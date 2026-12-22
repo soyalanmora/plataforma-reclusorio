@@ -25,14 +25,16 @@
       placeholder="Nombre"
       (keyup.enter)="buscar()"
     />
-    <input
-      class="campo max-w-[200px]"
-      name="adscripcionElemento"
-      [(ngModel)]="adscripcion"
-      (ngModelChange)="alTeclear()"
-      placeholder="Adscripción"
-      (keyup.enter)="buscar()"
-    />
+    <div class="w-full max-w-[240px]">
+      <rw-select-buscable
+        idCampo="adscripcionElemento"
+        name="adscripcionElemento"
+        placeholder="Adscripción (todas)"
+        [opciones]="adscripcionesOpciones()"
+        [(ngModel)]="idAdscripcion"
+        (ngModelChange)="alTeclear()"
+      />
+    </div>
   </div>
   <p class="text-[11px] text-slate-600">
     Escribe para ver coincidencias al instante (primero por número; si no, por nombre y
@@ -52,7 +54,7 @@
       <span class="min-w-0">
         <span class="block truncate text-slate-200">{{ nombreDe(e) }}</span>
         <span class="block truncate font-mono text-[11px] text-slate-500">
-          No. {{ e.numeroElemento || 's/n' }} · {{ e.adscripcion || 'sin adscripción' }}
+          No. {{ e.numeroElemento || 's/n' }} · {{ e.adscripcion?.nombre || 'sin adscripción' }}
         </span>
       </span>
       <span class="chip-neon shrink-0">Asociar</span>
@@ -116,12 +118,12 @@
           placeholder="No. de elemento"
           [(ngModel)]="forma['numeroElemento']"
         />
-        <input
-          class="campo"
+        <rw-select-buscable
+          idCampo="altaAdscripcion"
           name="altaAdscripcion"
-          maxlength="255"
-          placeholder="Adscripción"
-          [(ngModel)]="forma['adscripcion']"
+          placeholder="Adscripción (opcional)"
+          [opciones]="adscripcionesOpciones()"
+          [(ngModel)]="forma['idAdscripcion']"
         />
       </div>
       <div class="flex justify-end gap-2">

@@ -17,6 +17,7 @@ export const PK_POR_CATALOGO: Record<string, string> = {
   tipo_audiencia: 'idTipoAudiencia',
   tipo_incidencia: 'idTipoIncidencia',
   autoridad: 'idAutoridad',
+  adscripciones: 'idAdscripcion', // P15: adscripción de elementos
   // fijos (RF-CAT-008/009)
   tipo_ingreso_egreso: 'idTipoIngresoEgreso',
   tipo_movimientos: 'idTipoMovimiento',
@@ -38,6 +39,7 @@ export const CATALOGOS_ADMINISTRABLES: { slug: string; etiqueta: string }[] = [
   { slug: 'tipo_audiencia', etiqueta: 'Tipos de audiencia' },
   { slug: 'tipo_incidencia', etiqueta: 'Tipos de incidencia' },
   { slug: 'autoridad', etiqueta: 'Autoridades' },
+  { slug: 'adscripciones', etiqueta: 'Adscripciones' },
 ];
 
 export const CATALOGOS_FIJOS: { slug: string; etiqueta: string }[] = [

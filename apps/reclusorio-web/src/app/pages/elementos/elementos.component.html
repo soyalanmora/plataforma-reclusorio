@@ -30,12 +30,12 @@
       </div>
       <div class="grow">
         <label class="campo-etiqueta" for="adsBusqueda">Adscripción</label>
-        <input
-          class="campo"
-          id="adsBusqueda"
-          name="adscripcion"
-          maxlength="255"
-          [(ngModel)]="criterios.adscripcion"
+        <rw-select-buscable
+          idCampo="adsBusqueda"
+          name="idAdscripcion"
+          placeholder="— Todas —"
+          [opciones]="adscripcionesBusqueda()"
+          [(ngModel)]="criterios.idAdscripcion"
         />
       </div>
       <button class="btn-primario" type="submit" [disabled]="buscando()">
@@ -72,8 +72,8 @@
                 </td>
                 <td class="font-mono text-xs">{{ e.numeroElemento || 's/n' }}</td>
                 <td>
-                  <span class="celda-texto" [title]="e.adscripcion || '—'">
-                    {{ e.adscripcion || '—' }}
+                  <span class="celda-texto" [title]="e.adscripcion?.nombre || '—'">
+                    {{ e.adscripcion?.nombre || '—' }}
                   </span>
                 </td>
                 <td class="celda-acciones text-right">
@@ -177,14 +177,13 @@
           <label class="campo-etiqueta" for="adscripcion">Adscripción</label>
           <rw-select-buscable
             idCampo="adscripcion"
-            name="adscripcion"
-            placeholder="— Seleccione o escriba —"
-            [opciones]="adscripcionesOpciones()"
-            [permitirLibre]="true"
-            [(ngModel)]="forma.adscripcion"
+            name="idAdscripcion"
+            placeholder="— Sin adscripción —"
+            [opciones]="adscripcionesForma()"
+            [(ngModel)]="forma.idAdscripcion"
           />
           <p class="mt-1 text-[11px] text-slate-600">
-            Catálogo derivado del padrón; puede escribirse una adscripción nueva.
+            Si no aparece, agrégala en Catálogos › Adscripciones.
           </p>
         </div>
       </form>
@@ -251,8 +250,8 @@
             </td>
             <td class="font-mono text-xs">{{ e.numeroElemento || 's/n' }}</td>
             <td>
-              <span class="celda-texto" [title]="e.adscripcion || '—'">
-                {{ e.adscripcion || '—' }}
+              <span class="celda-texto" [title]="e.adscripcion?.nombre || '—'">
+                {{ e.adscripcion?.nombre || '—' }}
               </span>
             </td>
             <td class="celda-acciones text-right">

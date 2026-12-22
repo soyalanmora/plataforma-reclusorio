@@ -1,5 +1,15 @@
-import { BeforeInsert, Column, CreateDateColumn, Entity, Index, PrimaryColumn } from 'typeorm';
+import {
+  BeforeInsert,
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+} from 'typeorm';
 import { v7 as uuidv7 } from 'uuid';
+import { Adscripcion } from './catalogos-administrables.entities';
 
 /**
  * Tabla personas (Modelo de Datos §3.1) — entidad principal del sistema.
@@ -139,9 +149,13 @@ export class Domicilio {
 
 /**
  * Tabla elementos (§3.3) — padrón reutilizable. Antes de crear uno debe
- * buscarse por numeroElemento y después por nombre completo + adscripcion
+ * buscarse por numeroElemento y después por nombre completo + adscripción
  * (RF-ELE-001); solo se crea con confirmación del usuario (RF-ELE-002).
  * numeroElemento es VARCHAR(50): conserva ceros iniciales y alfanuméricos.
+ *
+ * Adscripción (P15, 22/12/2026): el modelo v1.0 la define como texto libre
+ * (`adscripcion` VARCHAR(255)); por indicación directa pasó al catálogo
+ * administrable `adscripciones` y aquí se guarda solo su UUID.
  */
 @Entity('elementos')
 export class Elemento {
@@ -164,8 +178,18 @@ export class Elemento {
   @Column({ type: 'varchar', length: 50, nullable: true })
   numeroElemento?: string;
 
-  @Column({ type: 'varchar', length: 255, nullable: true })
-  adscripcion?: string;
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  idAdscripcion?: string | null;
+
+  /**
+   * Valor del catálogo, SOLO LECTURA: viaja en las respuestas para pintar el
+   * nombre (aun si la adscripción ya está inactiva). Para cambiarla se usa
+   * `idAdscripcion`; sin llave foránea, como el resto del esquema.
+   */
+  @ManyToOne(() => Adscripcion, { eager: true, nullable: true, createForeignKeyConstraints: false })
+  @JoinColumn({ name: 'idAdscripcion' })
+  adscripcion?: Adscripcion | null;
 
   @BeforeInsert()
   asignarId(): void {

@@ -175,6 +175,11 @@
       "value": "01a0b17f-d9b2-7421-98bc-adfeac706ebf"
     },
     {
+      "key": "idAdscripcion",
+      "value": "",
+      "description": "UUID del catálogo adscripciones (P15); lo llena «06 · Elementos › Catálogo de adscripciones»"
+    },
+    {
       "key": "idTipoIngresoEgreso",
       "value": "01a0b17f-d9b6-73c2-9bd1-a32be1d456c9",
       "description": "INGRESO"
@@ -1371,7 +1376,7 @@
       "name": "06 · Elementos",
       "item": [
         {
-          "name": "Búsqueda previa: por numeroElemento y, si no existe, por nombre y adscripción",
+          "name": "Búsqueda previa: por numeroElemento y, si no existe, por nombre y/o adscripción",
           "request": {
             "method": "GET",
             "header": [],
@@ -1397,33 +1402,46 @@
                   "disabled": true
                 },
                 {
-                  "key": "adscripcion",
-                  "value": "",
+                  "key": "idAdscripcion",
+                  "value": "{{idAdscripcion}}",
                   "disabled": true
                 }
               ]
             },
-            "description": "Búsqueda previa: por numeroElemento y, si no existe, por nombre y adscripción (RF-ELE-001)"
+            "description": "Búsqueda previa: por numeroElemento y, si no existe, por nombre y/o idAdscripcion (UUID del catálogo `adscripciones`, P15) (RF-ELE-001)"
           }
         },
         {
-          "name": "Adscripciones distintas del padrón",
+          "name": "Catálogo de adscripciones (P15)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "const d = r && r.data !== undefined ? r.data : r;",
+                  "if (Array.isArray(d) && d.length > 0) pm.collectionVariables.set('idAdscripcion', d[0].idAdscripcion);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/elementos/adscripciones",
+              "raw": "{{baseUrl}}/api/v1/catalogos/adscripciones",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "v1",
-                "elementos",
+                "catalogos",
                 "adscripciones"
               ]
             },
-            "description": "Adscripciones distintas del padrón (catálogo derivado para la captura)"
+            "description": "Valores ACTIVOS del catálogo administrable `adscripciones` (P15, 22/12/2026), que reemplazó al catálogo derivado `GET /elementos/adscripciones`. Guarda el primero en la variable `idAdscripcion`. Se administra con las peticiones de «04 · Catálogos» usando catalogo=adscripciones."
           }
         },
         {
@@ -1490,14 +1508,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"grado\": \"CUSTODIO\",\n  \"primerNombre\": \"PEDRO\",\n  \"apellidoPaterno\": \"RAMIREZ\",\n  \"apellidoMaterno\": \"SOTO\",\n  \"numeroElemento\": \"{{numeroElementoAleatorio}}\",\n  \"adscripcion\": \"PUESTO CENTRAL\"\n}",
+              "raw": "{\n  \"grado\": \"CUSTODIO\",\n  \"primerNombre\": \"PEDRO\",\n  \"apellidoPaterno\": \"RAMIREZ\",\n  \"apellidoMaterno\": \"SOTO\",\n  \"numeroElemento\": \"{{numeroElementoAleatorio}}\",\n  \"idAdscripcion\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Alta condicionada: crear solo tras confirmar que no hay coincidencia (RF-ELE-002)"
+            "description": "Alta condicionada: crear solo tras confirmar que no hay coincidencia (RF-ELE-002). `idAdscripcion` es opcional: UUID ACTIVO del catálogo `adscripciones` (P15) o null; puede usarse \"{{idAdscripcion}}\" tras correr «Catálogo de adscripciones»."
           },
           "event": [
             {

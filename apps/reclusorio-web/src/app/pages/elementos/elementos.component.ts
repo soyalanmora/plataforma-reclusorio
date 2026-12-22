@@ -12,8 +12,10 @@ import { ToastService } from '../../core/toast.service';
 import { PermisoDirective } from '../../core/permiso.directive';
 import { PaginadorComponent } from '../../shared/paginador.component';
 import { SelectBuscableComponent } from '../../shared/select-buscable.component';
+import { CatalogosService } from '../../core/catalogos.service';
+import { opcionesAdscripcion } from '../../shared/adscripcion-opciones';
 import { ModalFormulario } from '../../shared/modal-formulario/modal-formulario';
-import { Elemento, Paginado } from '../../core/models';
+import { Elemento, Paginado, ValorCatalogo } from '../../core/models';
 import { mensajeDe } from '../../core/problem';
 import { nombreElemento } from '../../shared/elemento-picker.component';
 import { presentarErrorFormulario, validarFormulario } from '../../core/validacion-formulario';
@@ -41,6 +43,7 @@ import { IconoComponent } from '../../shared/icono.component';
 export class ElementosComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
+  private readonly catalogos = inject(CatalogosService);
 
   readonly pagina = signal<Paginado<Elemento>>({
     items: [],
@@ -63,37 +66,37 @@ export class ElementosComponent implements OnInit {
   readonly errorBusqueda = signal<string | null>(null);
   readonly errorForm = signal<string | null>(null);
 
-  criterios: Record<string, string> = { numeroElemento: '', nombre: '', adscripcion: '' };
+  criterios: Record<string, string> = { numeroElemento: '', nombre: '', idAdscripcion: '' };
   forma: Record<string, string> = {
     grado: '',
     primerNombre: '',
     apellidoPaterno: '',
     apellidoMaterno: '',
     numeroElemento: '',
-    adscripcion: '',
+    idAdscripcion: '',
   };
 
   nombreDe = nombreElemento;
 
-  /** Catálogo DERIVADO: adscripciones ya capturadas en el padrón (+ escritura libre). */
-  readonly adscripciones = signal<string[]>([]);
+  /** Catálogo administrable `adscripciones` (P15): solo valores activos. */
+  readonly adscripciones = signal<ValorCatalogo[]>([]);
 
   ngOnInit(): void {
     void this.cargarPadron(1);
     void this.cargarAdscripciones();
   }
 
-  adscripcionesOpciones(): string[] {
-    const actual = this.forma['adscripcion'];
-    const lista = this.adscripciones();
-    return actual && !lista.includes(actual) ? [actual, ...lista] : lista;
-  }
+  /** Opciones del alta/edición: activas + la actual si ya está inactiva. */
+  readonly adscripcionesForma = computed(() =>
+    opcionesAdscripcion(this.adscripciones(), this.elementoEnEdicion()?.adscripcion),
+  );
+  readonly adscripcionesBusqueda = computed(() => opcionesAdscripcion(this.adscripciones()));
 
   private async cargarAdscripciones(): Promise<void> {
     try {
-      this.adscripciones.set(await this.api.get<string[]>('/api/v1/elementos/adscripciones'));
-    } catch {
-      // sin catálogo derivado el campo sigue admitiendo texto libre
+      this.adscripciones.set(await this.catalogos.valores('adscripciones'));
+    } catch (err) {
+      this.toast.error(mensajeDe(err));
     }
   }
 
@@ -105,7 +108,7 @@ export class ElementosComponent implements OnInit {
         await this.api.get<Elemento[]>('/api/v1/elementos/coincidencias', {
           numeroElemento: this.criterios['numeroElemento'].trim() || undefined,
           nombre: this.criterios['nombre'].trim() || undefined,
-          adscripcion: this.criterios['adscripcion'].trim() || undefined,
+          idAdscripcion: this.criterios['idAdscripcion'] || undefined,
         }),
       );
       this.busquedaHecha.set(true);
@@ -127,7 +130,7 @@ export class ElementosComponent implements OnInit {
       apellidoPaterno: e.apellidoPaterno ?? '',
       apellidoMaterno: e.apellidoMaterno ?? '',
       numeroElemento: e.numeroElemento ?? '',
-      adscripcion: e.adscripcion ?? '',
+      idAdscripcion: e.idAdscripcion ?? '',
     };
   }
 
@@ -140,7 +143,7 @@ export class ElementosComponent implements OnInit {
       apellidoPaterno: '',
       apellidoMaterno: '',
       numeroElemento: '',
-      adscripcion: '',
+      idAdscripcion: '',
     };
     this.mostrarAlta.set(true);
   }
@@ -155,7 +158,7 @@ export class ElementosComponent implements OnInit {
       apellidoPaterno: '',
       apellidoMaterno: '',
       numeroElemento: '',
-      adscripcion: '',
+      idAdscripcion: '',
     };
   }
 
@@ -170,18 +173,19 @@ export class ElementosComponent implements OnInit {
     this.errorForm.set(null);
     try {
       const enEdicion = this.elementoEnEdicion();
+      // Sin adscripción = null (el backend solo acepta UUID o null).
+      const datos = { ...this.forma, idAdscripcion: this.forma['idAdscripcion'] || null };
       if (enEdicion) {
-        await this.api.patch(`/api/v1/elementos/${enEdicion.idElemento}`, this.forma);
+        await this.api.patch(`/api/v1/elementos/${enEdicion.idElemento}`, datos);
         this.toast.ok('Elemento actualizado.');
       } else {
-        await this.api.post('/api/v1/elementos', this.forma);
+        await this.api.post('/api/v1/elementos', datos);
         this.toast.ok('Elemento registrado en el padrón.');
       }
       this.cancelarForm();
       this.busquedaHecha.set(false);
       this.coincidencias.set([]);
       await this.cargarPadron(1);
-      void this.cargarAdscripciones(); // refresca el catálogo derivado
     } catch (err) {
       this.toast.error(presentarErrorFormulario(formulario, evento, err));
     } finally {

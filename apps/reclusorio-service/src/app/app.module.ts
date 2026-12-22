@@ -31,6 +31,7 @@ import { EstadoRevision1786500000000 } from '../migrations/1786500000000-EstadoR
 import { PersonaFechaRegistro1786600000000 } from '../migrations/1786600000000-PersonaFechaRegistro';
 import { TrasladoCentroOrigen1786700000000 } from '../migrations/1786700000000-TrasladoCentroOrigen';
 import { Bitacora1786800000000 } from '../migrations/1786800000000-Bitacora';
+import { AdscripcionesCatalogo1786900000000 } from '../migrations/1786900000000-AdscripcionesCatalogo';
 import { Bitacora } from './bitacora/bitacora.entity';
 import { BitacoraModule } from './bitacora/bitacora.module';
 
@@ -61,6 +62,7 @@ import { BitacoraModule } from './bitacora/bitacora.module';
         PersonaFechaRegistro1786600000000,
         TrasladoCentroOrigen1786700000000,
         Bitacora1786800000000,
+        AdscripcionesCatalogo1786900000000,
       ],
     }),
     OutboxModule.forRoot({ withRelay: true }),

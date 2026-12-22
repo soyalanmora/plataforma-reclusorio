@@ -5,6 +5,7 @@ import {
   Injectable,
   Module,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -12,11 +13,13 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { DatabaseModule } from '@icms/database';
 import { EntityNotFoundException, PaginationQueryDto, paginate } from '@icms/common';
 import { RequirePermissions } from '@icms/auth';
 import { Elemento } from '../entities/persona.entities';
+import { Adscripcion } from '../entities/catalogos-administrables.entities';
+import { ValidadorCatalogos } from '../actividades/validador-catalogos.service';
 
 class CrearElementoDto {
   @IsOptional() @IsString() @MaxLength(50) grado?: string;
@@ -25,7 +28,8 @@ class CrearElementoDto {
   @IsOptional() @IsString() @MaxLength(100) apellidoMaterno?: string;
   /** VARCHAR(50): admite letras y ceros iniciales (RF-ELE-003). */
   @IsOptional() @IsString() @MaxLength(50) numeroElemento?: string;
-  @IsOptional() @IsString() @MaxLength(255) adscripcion?: string;
+  /** UUID del catálogo administrable `adscripciones` (P15); debe estar activo. */
+  @IsOptional() @IsUUID() idAdscripcion?: string | null;
 }
 
 class ModificarElementoDto {
@@ -34,19 +38,23 @@ class ModificarElementoDto {
   @IsOptional() @IsString() @MaxLength(100) apellidoPaterno?: string;
   @IsOptional() @IsString() @MaxLength(100) apellidoMaterno?: string;
   @IsOptional() @IsString() @MaxLength(50) numeroElemento?: string;
-  @IsOptional() @IsString() @MaxLength(255) adscripcion?: string;
+  /** null quita la adscripción; un UUID nuevo debe estar activo (P15). */
+  @IsOptional() @IsUUID() idAdscripcion?: string | null;
 }
 
 /** Parámetros de la búsqueda previa (RF-ELE-001). */
 class BusquedaPreviaQuery {
   @IsOptional() @IsString() @MaxLength(50) numeroElemento?: string;
   @IsOptional() @IsString() @MaxLength(200) nombre?: string;
-  @IsOptional() @IsString() @MaxLength(255) adscripcion?: string;
+  @IsOptional() @IsUUID() idAdscripcion?: string;
 }
 
 @Injectable()
 export class ElementosService {
-  constructor(@InjectRepository(Elemento) private readonly elementos: Repository<Elemento>) {}
+  constructor(
+    @InjectRepository(Elemento) private readonly elementos: Repository<Elemento>,
+    private readonly catalogos: ValidadorCatalogos,
+  ) {}
 
   /**
    * Búsqueda previa (RF-ELE-001): primero por numeroElemento; si no hay
@@ -61,8 +69,9 @@ export class ElementosService {
       });
       if (porNumero.length > 0) return porNumero;
     }
-    if (query.nombre?.trim() || query.adscripcion?.trim()) {
-      const qb = this.elementos.createQueryBuilder('e');
+    if (query.nombre?.trim() || query.idAdscripcion) {
+      // QueryBuilder no aplica la relación eager: se une a mano para el nombre.
+      const qb = this.elementos.createQueryBuilder('e').leftJoinAndSelect('e.adscripcion', 'a');
       if (query.nombre?.trim()) {
         const texto = `%${query.nombre.trim()}%`;
         qb.andWhere(
@@ -74,27 +83,12 @@ export class ElementosService {
           ),
         );
       }
-      if (query.adscripcion?.trim()) {
-        qb.andWhere('e.adscripcion ILIKE :ads', { ads: `%${query.adscripcion.trim()}%` });
+      if (query.idAdscripcion) {
+        qb.andWhere('e.idAdscripcion = :idAdscripcion', { idAdscripcion: query.idAdscripcion });
       }
       return qb.take(20).getMany();
     }
     return [];
-  }
-
-  /**
-   * Adscripciones distintas ya capturadas en el padrón: catálogo DERIVADO para
-   * asistir la captura (no existe tabla de adscripciones en el modelo v1.0 y
-   * no se inventa; el campo sigue aceptando texto libre).
-   */
-  async adscripciones(): Promise<string[]> {
-    const filas: { adscripcion: string }[] = await this.elementos
-      .createQueryBuilder('e')
-      .select('DISTINCT e.adscripcion', 'adscripcion')
-      .where("e.adscripcion IS NOT NULL AND TRIM(e.adscripcion) <> ''")
-      .orderBy('e.adscripcion', 'ASC')
-      .getRawMany();
-    return filas.map((f) => f.adscripcion);
   }
 
   /** Listado del módulo administrador de elementos (paginado, DP-010). */
@@ -114,14 +108,32 @@ export class ElementosService {
   }
 
   /** RF-ELE-002/003: creación tras confirmar que no hay coincidencia válida. */
-  crear(dto: CrearElementoDto) {
-    return this.elementos.save(this.elementos.create(dto));
+  async crear(dto: CrearElementoDto): Promise<Elemento> {
+    if (dto.idAdscripcion) await this.asegurarAdscripcion(dto.idAdscripcion);
+    const creado = await this.elementos.save(this.elementos.create(dto));
+    return this.obtener(creado.idElemento); // con el nombre de la adscripción
   }
 
-  async modificar(idElemento: string, dto: ModificarElementoDto) {
+  async modificar(idElemento: string, dto: ModificarElementoDto): Promise<Elemento> {
     const elemento = await this.obtener(idElemento);
-    Object.assign(elemento, dto);
-    return this.elementos.save(elemento);
+    const { idAdscripcion, ...datos } = dto;
+    Object.assign(elemento, datos);
+    if (idAdscripcion !== undefined) {
+      // Una adscripción ya inactiva se conserva si no cambia (histórico);
+      // solo la que se asigna de nuevo debe estar activa.
+      if (idAdscripcion && idAdscripcion !== elemento.idAdscripcion) {
+        await this.asegurarAdscripcion(idAdscripcion);
+      }
+      elemento.idAdscripcion = idAdscripcion ?? null;
+      // Con la relación cargada, TypeORM guardaría el id de ESTA y no el nuevo.
+      delete elemento.adscripcion;
+    }
+    await this.elementos.save(elemento);
+    return this.obtener(idElemento);
+  }
+
+  private asegurarAdscripcion(idAdscripcion: string) {
+    return this.catalogos.asegurarActivo(Adscripcion, 'idAdscripcion', idAdscripcion, 'Adscripción');
   }
 
   // NOTA (DP-005): la eliminación de elementos requiere borrado lógico
@@ -137,17 +149,10 @@ export class ElementosController {
   @Get('coincidencias')
   @RequirePermissions('elementos:consultar')
   @ApiOperation({
-    summary: 'Búsqueda previa: por numeroElemento y, si no existe, por nombre y adscripción (RF-ELE-001)',
+    summary: 'Búsqueda previa: por numeroElemento y, si no existe, por nombre y/o idAdscripcion (RF-ELE-001)',
   })
   coincidencias(@Query() query: BusquedaPreviaQuery) {
     return this.service.buscarCoincidencias(query);
-  }
-
-  @Get('adscripciones')
-  @RequirePermissions('elementos:consultar')
-  @ApiOperation({ summary: 'Adscripciones distintas del padrón (catálogo derivado para la captura)' })
-  adscripciones() {
-    return this.service.adscripciones();
   }
 
   @Get()
@@ -160,7 +165,7 @@ export class ElementosController {
   @Get(':idElemento')
   @RequirePermissions('elementos:consultar')
   @ApiOperation({ summary: 'Detalle de un elemento' })
-  obtener(@Param('idElemento') idElemento: string) {
+  obtener(@Param('idElemento', ParseUUIDPipe) idElemento: string) {
     return this.service.obtener(idElemento);
   }
 
@@ -174,15 +179,15 @@ export class ElementosController {
   @Patch(':idElemento')
   @RequirePermissions('elementos:modificar')
   @ApiOperation({ summary: 'Modificar los datos del elemento' })
-  modificar(@Param('idElemento') idElemento: string, @Body() dto: ModificarElementoDto) {
+  modificar(@Param('idElemento', ParseUUIDPipe) idElemento: string, @Body() dto: ModificarElementoDto) {
     return this.service.modificar(idElemento, dto);
   }
 }
 
 @Module({
-  imports: [DatabaseModule.forFeature([Elemento])],
+  imports: [DatabaseModule.forFeature([Elemento, Adscripcion])],
   controllers: [ElementosController],
-  providers: [ElementosService],
+  providers: [ElementosService, ValidadorCatalogos],
   exports: [ElementosService],
 })
 export class ElementosModule {}

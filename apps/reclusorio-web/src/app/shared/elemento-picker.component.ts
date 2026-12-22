@@ -1,11 +1,22 @@
-import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  output,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../core/api.service';
 import { ToastService } from '../core/toast.service';
 import { PermisoDirective } from '../core/permiso.directive';
-import { Elemento } from '../core/models';
+import { CatalogosService } from '../core/catalogos.service';
+import { Elemento, ValorCatalogo } from '../core/models';
 import { mensajeDe } from '../core/problem';
 import { IconoComponent } from './icono.component';
+import { SelectBuscableComponent } from './select-buscable.component';
+import { opcionesAdscripcion } from './adscripcion-opciones';
 
 export function nombreElemento(e: Elemento): string {
   return [e.grado, e.primerNombre, e.apellidoPaterno, e.apellidoMaterno].filter(Boolean).join(' ');
@@ -21,13 +32,14 @@ export function nombreElemento(e: Elemento): string {
 @Component({
   selector: 'rw-elemento-picker',
   standalone: true,
-  imports: [FormsModule, PermisoDirective, IconoComponent],
+  imports: [FormsModule, PermisoDirective, IconoComponent, SelectBuscableComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './elemento-picker.component.html',
 })
-export class ElementoPickerComponent {
+export class ElementoPickerComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
+  private readonly catalogos = inject(CatalogosService);
 
   readonly elegido = output<Elemento>();
   readonly resultados = signal<Elemento[]>([]);
@@ -40,7 +52,12 @@ export class ElementoPickerComponent {
 
   numero = '';
   nombre = '';
-  adscripcion = '';
+  /** UUID del catálogo `adscripciones` (P15) como criterio de búsqueda. */
+  idAdscripcion = '';
+
+  /** Catálogo administrable de adscripciones: solo valores activos. */
+  readonly adscripciones = signal<ValorCatalogo[]>([]);
+  readonly adscripcionesOpciones = computed(() => opcionesAdscripcion(this.adscripciones()));
 
   forma: Record<string, string> = {
     grado: '',
@@ -48,19 +65,25 @@ export class ElementoPickerComponent {
     apellidoPaterno: '',
     apellidoMaterno: '',
     numeroElemento: '',
-    adscripcion: '',
+    idAdscripcion: '',
   };
 
   nombreDe = nombreElemento;
 
   private temporizador: ReturnType<typeof setTimeout> | null = null;
 
+  ngOnInit(): void {
+    this.catalogos
+      .valores('adscripciones')
+      .then((valores) => this.adscripciones.set(valores))
+      .catch((err) => this.error.set(mensajeDe(err)));
+  }
+
   /** Búsqueda en vivo: se dispara al teclear, con debounce de 350 ms. */
   alTeclear(): void {
     if (this.temporizador) clearTimeout(this.temporizador);
-    const hayCriterio = [this.numero, this.nombre, this.adscripcion].some(
-      (c) => c.trim().length >= 2,
-    );
+    const hayCriterio =
+      !!this.idAdscripcion || [this.numero, this.nombre].some((c) => c.trim().length >= 2);
     if (!hayCriterio) {
       this.resultados.set([]);
       this.buscado.set(false);
@@ -77,7 +100,7 @@ export class ElementoPickerComponent {
     this.elegido.emit(elemento);
     this.numero = '';
     this.nombre = '';
-    this.adscripcion = '';
+    this.idAdscripcion = '';
     this.resultados.set([]);
     this.buscado.set(false);
     this.error.set(null);
@@ -92,7 +115,7 @@ export class ElementoPickerComponent {
         await this.api.get<Elemento[]>('/api/v1/elementos/coincidencias', {
           numeroElemento: this.numero.trim() || undefined,
           nombre: this.nombre.trim() || undefined,
-          adscripcion: this.adscripcion.trim() || undefined,
+          idAdscripcion: this.idAdscripcion || undefined,
         }),
       );
       this.buscado.set(true);
@@ -122,7 +145,7 @@ export class ElementoPickerComponent {
       apellidoPaterno,
       apellidoMaterno,
       numeroElemento: this.numero.trim(),
-      adscripcion: this.adscripcion.trim(),
+      idAdscripcion: this.idAdscripcion,
     };
     this.errorAlta.set(null);
     this.mostrarAlta.set(true);
@@ -138,7 +161,10 @@ export class ElementoPickerComponent {
     this.guardando.set(true);
     this.errorAlta.set(null);
     try {
-      const creado = await this.api.post<Elemento>('/api/v1/elementos', this.forma);
+      const creado = await this.api.post<Elemento>('/api/v1/elementos', {
+        ...this.forma,
+        idAdscripcion: this.forma['idAdscripcion'] || null,
+      });
       this.toast.ok('Elemento registrado en el padrón.');
       this.elegir(creado);
     } catch (err) {

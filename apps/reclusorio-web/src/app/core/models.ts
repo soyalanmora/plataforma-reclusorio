@@ -131,7 +131,10 @@ export interface Elemento {
   apellidoPaterno?: string;
   apellidoMaterno?: string;
   numeroElemento?: string;
-  adscripcion?: string;
+  /** UUID del catálogo `adscripciones` (P15). */
+  idAdscripcion?: string | null;
+  /** Valor del catálogo que devuelve el backend, solo para mostrar (puede estar inactivo). */
+  adscripcion?: { idAdscripcion: string; nombre: string; activo?: boolean } | null;
 }
 
 export interface IngresoEgreso {

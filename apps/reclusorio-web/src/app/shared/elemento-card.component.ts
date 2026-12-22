@@ -29,7 +29,7 @@ import { nombreElemento } from './elemento-picker.component';
         <p class="dato truncate text-sm text-slate-100">{{ nombreDe(elemento()) }}</p>
         <p class="dato truncate font-mono text-[11px] text-slate-500">
           No. {{ elemento().numeroElemento || 's/n' }} ·
-          {{ elemento().adscripcion || 'sin adscripción' }}
+          {{ elemento().adscripcion?.nombre || 'sin adscripción' }}
         </p>
       </div>
       @if (insignia()) {

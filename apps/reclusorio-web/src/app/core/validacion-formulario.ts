@@ -13,6 +13,7 @@ const ETIQUETAS: Readonly<Record<string, string>> = {
   fecha: 'Fecha y hora',
   fechaNacimiento: 'Fecha de nacimiento',
   fechaSiguienteAudiencia: 'Fecha de la siguiente audiencia',
+  idAdscripcion: 'Adscripción',
   idCentroDestino: 'Centro de destino',
   idCentroOrigen: 'Centro de origen',
   idCentroPenitenciario: 'Centro penitenciario',
