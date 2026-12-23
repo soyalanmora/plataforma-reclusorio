@@ -241,7 +241,7 @@ export class ReportesController {
   @RequirePermissions('personas:consultar')
   @ApiOperation({
     summary:
-      'Reporte consolidado de actividades por periodo [desde, hasta) con estado de validación (P10)',
+      'Reporte consolidado de actividades por periodo [desde, hasta) con estado de validación',
   })
   actividades(@Query() query: ReporteQuery) {
     return this.service.actividades(query);

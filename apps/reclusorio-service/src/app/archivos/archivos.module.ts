@@ -275,7 +275,7 @@ export class ArchivosController {
   @RequirePermissions('archivos:crear')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(FileInterceptor('file'))
-  @ApiOperation({ summary: 'Subir archivo con UNA referencia de entidad (RF-ARC-001..004)' })
+  @ApiOperation({ summary: 'Subir archivo con UNA referencia de entidad' })
   subir(@UploadedFile() file: Express.Multer.File, @Body() dto: SubirArchivoDto) {
     return this.service.subir(file, dto);
   }
@@ -289,21 +289,21 @@ export class ArchivosController {
 
   @Get('de/:entidad/:id')
   @RequirePermissions('archivos:consultar')
-  @ApiOperation({ summary: 'Archivos activos de una entidad (idPersona, idAudiencia, ...) (RF-ARC-005)' })
+  @ApiOperation({ summary: 'Archivos activos de una entidad (idPersona, idAudiencia, ...)' })
   porEntidad(@Param('entidad') entidad: string, @Param('id') id: string) {
     return this.service.porEntidad(entidad, id);
   }
 
   @Get(':id/descarga')
   @RequirePermissions('archivos:consultar')
-  @ApiOperation({ summary: 'URL temporal de descarga + hash para verificación (RF-ARC-005/006)' })
+  @ApiOperation({ summary: 'URL temporal de descarga + hash para verificación' })
   descarga(@Param('id') id: string) {
     return this.service.urlDescarga(id);
   }
 
   @Post(':id/desactivar')
   @RequirePermissions('archivos:administrar')
-  @ApiOperation({ summary: 'Desactivar sin eliminar el histórico (RF-ARC-007)' })
+  @ApiOperation({ summary: 'Desactivar sin eliminar el histórico' })
   desactivar(@Param('id') id: string) {
     return this.service.desactivar(id);
   }

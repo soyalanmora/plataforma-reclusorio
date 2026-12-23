@@ -106,7 +106,7 @@
       (keydown.enter)="$event.preventDefault()"
     >
       <p class="campo-etiqueta">
-        Elementos participantes (opcional, se asocian al registrar — RF-INC-005/007)
+        Elementos participantes (opcional, se asocian al registrar)
       </p>
       @if (elementosCaptura().length > 0) {
         <div class="mb-2 grid gap-2 md:grid-cols-2">
@@ -146,7 +146,7 @@
       (keydown.enter)="$event.preventDefault()"
     >
       <p class="campo-etiqueta">
-        Personas asociadas (opcional, se asocian al registrar — RF-INC-003)
+        Personas asociadas (opcional, se asocian al registrar)
       </p>
       @if (personasCaptura().length > 0) {
         <div class="mb-2 flex flex-wrap gap-2">
@@ -209,7 +209,7 @@
     <!-- Autoridades de apoyo: se asocian al registrar (RF-INC-004) -->
     <div *rwPermiso="'incidencias:asociar'" class="md:col-span-2">
       <p class="campo-etiqueta">
-        Autoridades de apoyo (opcional, se asocian al registrar — RF-INC-004)
+        Autoridades de apoyo (opcional, se asocian al registrar)
       </p>
       @if (autoridadesCaptura().length > 0) {
         <div class="mb-2 flex flex-wrap gap-2">

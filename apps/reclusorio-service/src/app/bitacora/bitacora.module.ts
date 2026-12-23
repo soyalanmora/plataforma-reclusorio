@@ -222,7 +222,7 @@ export class BitacoraController {
   @Get()
   @RequirePermissions('auditoria:consultar')
   @ApiOperation({
-    summary: 'Bitácora del dominio (P5): quién creó, modificó, confirmó o quitó cada registro',
+    summary: 'Bitácora del dominio: quién creó, modificó, confirmó o quitó cada registro',
   })
   listar(@Query() query: BitacoraQuery) {
     return this.service.listar(query);

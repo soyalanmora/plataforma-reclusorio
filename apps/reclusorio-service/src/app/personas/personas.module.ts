@@ -328,21 +328,21 @@ export class PersonasController {
 
   @Patch(':idPersona')
   @RequirePermissions('personas:modificar')
-  @ApiOperation({ summary: 'Modificar datos de la persona (RF-PER-005)' })
+  @ApiOperation({ summary: 'Modificar datos de la persona' })
   modificar(@Param('idPersona') idPersona: string, @Body() dto: ModificarPersonaDto) {
     return this.service.modificar(idPersona, dto);
   }
 
   @Get(':idPersona/domicilios')
   @RequirePermissions('personas:consultar')
-  @ApiOperation({ summary: 'Domicilios de la persona (RF-PER-006)' })
+  @ApiOperation({ summary: 'Domicilios de la persona' })
   domicilios(@Param('idPersona') idPersona: string) {
     return this.service.listarDomicilios(idPersona);
   }
 
   @Post(':idPersona/domicilios')
   @RequirePermissions('personas:modificar')
-  @ApiOperation({ summary: 'Agregar un domicilio (RF-PER-007: números alfanuméricos como 12-A o S/N)' })
+  @ApiOperation({ summary: 'Agregar un domicilio (números alfanuméricos como 12-A o S/N)' })
   agregarDomicilio(@Param('idPersona') idPersona: string, @Body() dto: CrearDomicilioDto) {
     return this.service.agregarDomicilio(idPersona, dto);
   }

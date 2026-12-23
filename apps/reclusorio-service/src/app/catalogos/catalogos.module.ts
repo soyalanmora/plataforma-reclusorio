@@ -249,14 +249,14 @@ export class CatalogosController {
 
   @Get('fijos/:catalogo')
   @ApiParam({ name: 'catalogo', enum: Object.keys(FIJOS) })
-  @ApiOperation({ summary: 'Valores activos de un catálogo fijo (consumo por UUID, RF-CAT-010)' })
+  @ApiOperation({ summary: 'Valores activos de un catálogo fijo (consumo por UUID)' })
   listarFijo(@Param('catalogo') catalogo: string) {
     return this.service.listarFijo(catalogo);
   }
 
   @Get(':catalogo')
   @ApiParam({ name: 'catalogo', enum: Object.keys(ADMINISTRABLES) })
-  @ApiOperation({ summary: 'Valores de un catálogo administrable (RF-CAT-001; paginado opcional)' })
+  @ApiOperation({ summary: 'Valores de un catálogo administrable (paginado opcional)' })
   listar(@Param('catalogo') catalogo: string, @Query() query: ListarQuery) {
     return this.service.listar(
       catalogo,
@@ -269,28 +269,28 @@ export class CatalogosController {
 
   @Post(':catalogo')
   @RequirePermissions('catalogos:administrar')
-  @ApiOperation({ summary: 'Agregar un valor (RF-CAT-002, dedup RF-CAT-006)' })
+  @ApiOperation({ summary: 'Agregar un valor (rechaza duplicados)' })
   crear(@Param('catalogo') catalogo: string, @Body() dto: CrearValorDto) {
     return this.service.crear(catalogo, dto);
   }
 
   @Patch(':catalogo/:id')
   @RequirePermissions('catalogos:administrar')
-  @ApiOperation({ summary: 'Corregir nombre/descripción conservando el UUID (RF-CAT-003)' })
+  @ApiOperation({ summary: 'Corregir nombre/descripción conservando el UUID' })
   corregir(@Param('catalogo') catalogo: string, @Param('id') id: string, @Body() dto: CorregirValorDto) {
     return this.service.corregir(catalogo, id, dto);
   }
 
   @Post(':catalogo/:id/desactivar')
   @RequirePermissions('catalogos:administrar')
-  @ApiOperation({ summary: 'Desactivar sin eliminar físicamente (RF-CAT-004)' })
+  @ApiOperation({ summary: 'Desactivar sin eliminar físicamente' })
   desactivar(@Param('catalogo') catalogo: string, @Param('id') id: string) {
     return this.service.desactivar(catalogo, id);
   }
 
   @Post(':catalogo/:id/reactivar')
   @RequirePermissions('catalogos:administrar')
-  @ApiOperation({ summary: 'Reactivar un valor desactivado (RF-CAT-005)' })
+  @ApiOperation({ summary: 'Reactivar un valor desactivado' })
   reactivar(@Param('catalogo') catalogo: string, @Param('id') id: string) {
     return this.service.reactivar(catalogo, id);
   }

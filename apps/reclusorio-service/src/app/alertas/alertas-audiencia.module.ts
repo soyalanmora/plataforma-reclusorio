@@ -219,14 +219,14 @@ export class AlertasAudienciaController {
 
   @Get('configuracion')
   @RequirePermissions('catalogos:administrar')
-  @ApiOperation({ summary: 'Configuración del recordatorio de audiencias (P16)' })
+  @ApiOperation({ summary: 'Configuración del recordatorio de audiencias' })
   leer() {
     return this.service.leer();
   }
 
   @Put('configuracion')
   @RequirePermissions('catalogos:administrar')
-  @ApiOperation({ summary: 'Ajustar el recordatorio: activo y anticipaciones en minutos (P16)' })
+  @ApiOperation({ summary: 'Ajustar el recordatorio: activo y anticipaciones en minutos' })
   guardar(@Body() dto: ConfigAlertaAudienciaDto) {
     return this.service.guardar(dto);
   }

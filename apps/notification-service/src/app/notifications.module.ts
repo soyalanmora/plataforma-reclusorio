@@ -218,14 +218,14 @@ export class NotificationsController {
   }
 
   @Get('inbox')
-  @ApiOperation({ summary: 'Bandeja del usuario: buscable y paginada (RF-NOT-001/003/004)' })
+  @ApiOperation({ summary: 'Bandeja del usuario: buscable y paginada' })
   inbox(@CurrentUser() user: AuthenticatedUser, @Query() query: InboxQueryDto) {
     return this.notifications.inbox(user.id, query, query.buscar);
   }
 
   @Post('inbox/:id/leida')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Marcar una notificación como leída (RF-NOT-002)' })
+  @ApiOperation({ summary: 'Marcar una notificación como leída' })
   marcarLeida(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.notifications.marcarLeida(user.id, id);
   }

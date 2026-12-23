@@ -206,14 +206,14 @@ export class IngresosEgresosController {
 
   @Get('personas/:idPersona/ingresos-egresos')
   @RequirePermissions('ingresos:consultar')
-  @ApiOperation({ summary: 'Historial de ingresos y libertades de la persona (RF-IEG-004)' })
+  @ApiOperation({ summary: 'Historial de ingresos y libertades de la persona' })
   porPersona(@Param('idPersona') idPersona: string) {
     return this.service.porPersona(idPersona);
   }
 
   @Post('personas/:idPersona/ingresos-egresos')
   @RequirePermissions('ingresos:crear')
-  @ApiOperation({ summary: 'Registrar ingreso o libertad (RF-IEG-001..003)' })
+  @ApiOperation({ summary: 'Registrar ingreso o libertad' })
   crear(@Param('idPersona') idPersona: string, @Body() dto: CrearIngresoEgresoDto) {
     return this.service.crear(idPersona, dto);
   }
@@ -222,7 +222,7 @@ export class IngresosEgresosController {
   @Get('ingresos-egresos/poblacion-por-centro')
   @RequirePermissions('personas:consultar')
   @ApiOperation({
-    summary: 'Población actual por centro penitenciario (módulo Penitenciarios, P9)',
+    summary: 'Población actual por centro penitenciario (módulo Penitenciarios)',
   })
   poblacionPorCentro() {
     return this.service.poblacionPorCentro();
@@ -237,14 +237,14 @@ export class IngresosEgresosController {
 
   @Post('ingresos-egresos/:id/confirmar')
   @RequirePermissions('ingresos:crear')
-  @ApiOperation({ summary: 'Confirmar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Confirmar el registro (validación inicial, una sola vez)' })
   confirmar(@Param('id') id: string) {
     return this.service.revisar(id, 'CONFIRMADO');
   }
 
   @Post('ingresos-egresos/:id/descartar')
   @RequirePermissions('ingresos:crear')
-  @ApiOperation({ summary: 'Descartar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Descartar el registro (validación inicial, una sola vez)' })
   descartar(@Param('id') id: string) {
     return this.service.revisar(id, 'DESCARTADO');
   }
@@ -258,14 +258,14 @@ export class MovimientosController {
 
   @Get('personas/:idPersona/movimientos')
   @RequirePermissions('movimientos:consultar')
-  @ApiOperation({ summary: 'Movimientos de la persona (RF-MOV-005)' })
+  @ApiOperation({ summary: 'Movimientos de la persona' })
   porPersona(@Param('idPersona') idPersona: string) {
     return this.service.porPersona(idPersona);
   }
 
   @Post('personas/:idPersona/movimientos')
   @RequirePermissions('movimientos:crear')
-  @ApiOperation({ summary: 'Registrar movimiento con origen/destino de catálogo (RF-MOV-001..004)' })
+  @ApiOperation({ summary: 'Registrar movimiento con origen/destino de catálogo' })
   crear(@Param('idPersona') idPersona: string, @Body() dto: CrearMovimientoDto) {
     return this.service.crear(idPersona, dto);
   }
@@ -279,14 +279,14 @@ export class MovimientosController {
 
   @Post('movimientos/:id/confirmar')
   @RequirePermissions('movimientos:crear')
-  @ApiOperation({ summary: 'Confirmar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Confirmar el registro (validación inicial, una sola vez)' })
   confirmar(@Param('id') id: string) {
     return this.service.revisar(id, 'CONFIRMADO');
   }
 
   @Post('movimientos/:id/descartar')
   @RequirePermissions('movimientos:crear')
-  @ApiOperation({ summary: 'Descartar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Descartar el registro (validación inicial, una sola vez)' })
   descartar(@Param('id') id: string) {
     return this.service.revisar(id, 'DESCARTADO');
   }

@@ -46,7 +46,7 @@ export class AuthController {
   @Get('session')
   @AllowPendingPasswordChange()
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Sesión actual: vigencia restante en segundos (RF-CUE-001)' })
+  @ApiOperation({ summary: 'Sesión actual: vigencia restante en segundos' })
   session(@CurrentUser() user: AuthenticatedUser) {
     return this.auth.sessionInfo(user.sessionId ?? '');
   }
@@ -55,7 +55,7 @@ export class AuthController {
   @AllowPendingPasswordChange()
   @HttpCode(204)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Cambio de contraseña con verificación de la actual (RF-CUE-002)' })
+  @ApiOperation({ summary: 'Cambio de contraseña con verificación de la actual' })
   async changePassword(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: ChangePasswordDto,

@@ -149,7 +149,7 @@ export class ElementosController {
   @Get('coincidencias')
   @RequirePermissions('elementos:consultar')
   @ApiOperation({
-    summary: 'Búsqueda previa: por numeroElemento y, si no existe, por nombre y/o idAdscripcion (RF-ELE-001)',
+    summary: 'Búsqueda previa: por numeroElemento y, si no existe, por nombre y/o idAdscripcion',
   })
   coincidencias(@Query() query: BusquedaPreviaQuery) {
     return this.service.buscarCoincidencias(query);
@@ -171,7 +171,7 @@ export class ElementosController {
 
   @Post()
   @RequirePermissions('elementos:crear')
-  @ApiOperation({ summary: 'Alta condicionada: crear solo tras confirmar que no hay coincidencia (RF-ELE-002)' })
+  @ApiOperation({ summary: 'Alta condicionada: crear solo tras confirmar que no hay coincidencia' })
   crear(@Body() dto: CrearElementoDto) {
     return this.service.crear(dto);
   }

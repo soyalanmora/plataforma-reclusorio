@@ -262,14 +262,14 @@ export class AudienciasController {
 
   @Get('personas/:idPersona/audiencias')
   @RequirePermissions('audiencias:consultar')
-  @ApiOperation({ summary: 'Audiencias de la persona (RF-AUD-008)' })
+  @ApiOperation({ summary: 'Audiencias de la persona' })
   porPersona(@Param('idPersona') idPersona: string) {
     return this.service.porPersona(idPersona);
   }
 
   @Post('personas/:idPersona/audiencias')
   @RequirePermissions('audiencias:crear')
-  @ApiOperation({ summary: 'Registrar audiencia con datos jurídicos y clasificación (RF-AUD-001..005)' })
+  @ApiOperation({ summary: 'Registrar audiencia con datos jurídicos y clasificación' })
   crear(@Param('idPersona') idPersona: string, @Body() dto: CrearAudienciaDto) {
     return this.service.crear(idPersona, dto);
   }
@@ -283,21 +283,21 @@ export class AudienciasController {
 
   @Post('audiencias/:id/elementos')
   @RequirePermissions('audiencias:asociar')
-  @ApiOperation({ summary: 'Asociar un elemento participante (RF-AUD-006, sin duplicados)' })
+  @ApiOperation({ summary: 'Asociar un elemento participante (sin duplicados)' })
   asociar(@Param('id') id: string, @Body() dto: AsociarElementoDto) {
     return this.service.asociarElemento(id, dto.idElemento);
   }
 
   @Post('audiencias/:id/confirmar')
   @RequirePermissions('audiencias:crear')
-  @ApiOperation({ summary: 'Confirmar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Confirmar el registro (validación inicial, una sola vez)' })
   confirmar(@Param('id') id: string) {
     return this.service.revisar(id, 'CONFIRMADO');
   }
 
   @Post('audiencias/:id/descartar')
   @RequirePermissions('audiencias:crear')
-  @ApiOperation({ summary: 'Descartar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Descartar el registro (validación inicial, una sola vez)' })
   descartar(@Param('id') id: string) {
     return this.service.revisar(id, 'DESCARTADO');
   }
@@ -311,14 +311,14 @@ export class TrasladosController {
 
   @Get('personas/:idPersona/traslados')
   @RequirePermissions('traslados:consultar')
-  @ApiOperation({ summary: 'Traslados de la persona (RF-TRA-007)' })
+  @ApiOperation({ summary: 'Traslados de la persona' })
   porPersona(@Param('idPersona') idPersona: string) {
     return this.service.porPersona(idPersona);
   }
 
   @Post('personas/:idPersona/traslados')
   @RequirePermissions('traslados:crear')
-  @ApiOperation({ summary: 'Registrar traslado con tipo, destino y estatus de catálogo (RF-TRA-001..005)' })
+  @ApiOperation({ summary: 'Registrar traslado con tipo, destino y estatus de catálogo' })
   crear(@Param('idPersona') idPersona: string, @Body() dto: CrearTrasladoDto) {
     return this.service.crear(idPersona, dto);
   }
@@ -326,7 +326,7 @@ export class TrasladosController {
   @Get('traslados/mapa')
   @RequirePermissions('traslados:consultar')
   @ApiOperation({
-    summary: 'Traslados recientes con persona y centro de origen para el mapa (P11)',
+    summary: 'Traslados recientes con persona y centro de origen para el mapa',
   })
   paraMapa(@Query() query: TrasladosMapaQuery) {
     return this.service.paraMapa(query);
@@ -341,21 +341,21 @@ export class TrasladosController {
 
   @Post('traslados/:id/elementos')
   @RequirePermissions('traslados:asociar')
-  @ApiOperation({ summary: 'Asociar un elemento participante (RF-TRA-006, sin duplicados)' })
+  @ApiOperation({ summary: 'Asociar un elemento participante (sin duplicados)' })
   asociar(@Param('id') id: string, @Body() dto: AsociarElementoDto) {
     return this.service.asociarElemento(id, dto.idElemento);
   }
 
   @Post('traslados/:id/confirmar')
   @RequirePermissions('traslados:crear')
-  @ApiOperation({ summary: 'Confirmar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Confirmar el registro (validación inicial, una sola vez)' })
   confirmar(@Param('id') id: string) {
     return this.service.revisar(id, 'CONFIRMADO');
   }
 
   @Post('traslados/:id/descartar')
   @RequirePermissions('traslados:crear')
-  @ApiOperation({ summary: 'Descartar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Descartar el registro (validación inicial, una sola vez)' })
   descartar(@Param('id') id: string) {
     return this.service.revisar(id, 'DESCARTADO');
   }

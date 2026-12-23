@@ -259,7 +259,7 @@ export class IncidenciasController {
 
   @Get()
   @RequirePermissions('incidencias:consultar')
-  @ApiOperation({ summary: 'Consultar incidencias (paginado, RF-INC-009; filtros del mapa P11)' })
+  @ApiOperation({ summary: 'Consultar incidencias (paginado; filtros del mapa)' })
   listar(@Query() query: FiltroIncidenciasQuery) {
     return this.service.listar(query);
   }
@@ -267,7 +267,7 @@ export class IncidenciasController {
   @Get('resumen-por-centro')
   @RequirePermissions('incidencias:consultar')
   @ApiOperation({
-    summary: 'Conteo de incidencias por centro, con rango de fechas opcional (mapa, P11)',
+    summary: 'Conteo de incidencias por centro, con rango de fechas opcional (mapa)',
   })
   resumenPorCentro(@Query() query: ResumenIncidenciasQuery) {
     return this.service.resumenPorCentro(query);
@@ -282,28 +282,28 @@ export class IncidenciasController {
 
   @Post()
   @RequirePermissions('incidencias:crear')
-  @ApiOperation({ summary: 'Registrar incidencia independiente — sin personas es válido (RF-INC-001/002)' })
+  @ApiOperation({ summary: 'Registrar incidencia independiente — sin personas es válido' })
   crear(@Body() dto: CrearIncidenciaDto) {
     return this.service.crear(dto);
   }
 
   @Post(':id/personas')
   @RequirePermissions('incidencias:asociar')
-  @ApiOperation({ summary: 'Asociar persona existente (RF-INC-003)' })
+  @ApiOperation({ summary: 'Asociar persona existente' })
   asociarPersona(@Param('id') id: string, @Body() dto: AsociarPersonaDto) {
     return this.service.asociarPersona(id, dto.idPersona);
   }
 
   @Post(':id/autoridades')
   @RequirePermissions('incidencias:asociar')
-  @ApiOperation({ summary: 'Asociar autoridad de apoyo (RF-INC-004)' })
+  @ApiOperation({ summary: 'Asociar autoridad de apoyo' })
   asociarAutoridad(@Param('id') id: string, @Body() dto: AsociarAutoridadDto) {
     return this.service.asociarAutoridad(id, dto.idAutoridad);
   }
 
   @Post(':id/elementos')
   @RequirePermissions('incidencias:asociar')
-  @ApiOperation({ summary: 'Asociar elemento; puede marcarse como primer respondiente (RF-INC-005/007)' })
+  @ApiOperation({ summary: 'Asociar elemento; puede marcarse como primer respondiente' })
   asociarElemento(@Param('id') id: string, @Body() dto: AsociarElementoIncidenciaDto) {
     return this.service.asociarElemento(id, dto);
   }
@@ -331,14 +331,14 @@ export class IncidenciasController {
 
   @Post(':id/confirmar')
   @RequirePermissions('incidencias:crear')
-  @ApiOperation({ summary: 'Confirmar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Confirmar el registro (validación inicial, una sola vez)' })
   confirmar(@Param('id') id: string) {
     return this.service.revisar(id, 'CONFIRMADO');
   }
 
   @Post(':id/descartar')
   @RequirePermissions('incidencias:crear')
-  @ApiOperation({ summary: 'Descartar el registro (validación inicial P10, una sola vez)' })
+  @ApiOperation({ summary: 'Descartar el registro (validación inicial, una sola vez)' })
   descartar(@Param('id') id: string) {
     return this.service.revisar(id, 'DESCARTADO');
   }
