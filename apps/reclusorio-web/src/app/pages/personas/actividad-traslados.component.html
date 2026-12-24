@@ -16,6 +16,13 @@
     </button>
   </header>
 
+  <rw-pendientes-aviso
+    formulario="traslado"
+    [contexto]="idPersona()"
+    singular="registro de traslado"
+    plural="registros de traslado"
+  />
+
   @if (mostrarForm()) {
     <rw-modal-formulario
       titulo="Registrar traslado"
@@ -31,6 +38,11 @@
         class="grid gap-4 md:grid-cols-3"
         (ngSubmit)="crear(formularioTraslado, $event)"
       >
+        <rw-aviso-borrador
+          class="col-span-full"
+          [fecha]="borrador.recuperado()"
+          (empezarDeCero)="empezarDeCero()"
+        />
         <div>
           <label class="campo-etiqueta obligatorio" for="traFecha">Fecha y hora</label>
           <rw-selector-fecha

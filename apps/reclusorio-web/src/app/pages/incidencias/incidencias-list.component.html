@@ -32,6 +32,7 @@
           idFormulario="formulario-alta-incidencia"
           [mostrarAcciones]="false"
           (guardada)="alGuardar($event)"
+          (encolada)="mostrarAlta.set(false)"
         />
       </div>
       <div modal-acciones class="modal-footer-actions">

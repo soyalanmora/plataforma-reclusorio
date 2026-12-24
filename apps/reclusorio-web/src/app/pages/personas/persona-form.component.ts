@@ -1,4 +1,5 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   inject,
@@ -9,10 +10,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
-import { ApiService } from '../../core/api.service';
 import { ToastService } from '../../core/toast.service';
 import { Persona } from '../../core/models';
-import { mensajeDe } from '../../core/problem';
 import { calcularEdad } from '../../core/edad';
 import { presentarErrorFormulario, validarFormulario } from '../../core/validacion-formulario';
 import { conValorActual } from '../../core/ubicaciones';
@@ -28,6 +27,10 @@ import { SelectBuscableComponent } from '../../shared/select-buscable.component'
 import { SelectorFechaComponent } from '../../shared/selector-fecha.component';
 import { DomicilioFormComponent } from '../../shared/domicilio-form.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { AvisoBorradorComponent } from '../../shared/aviso-borrador.component';
+import { autoguardado } from '../../core/sin-conexion/autoguardado';
+import { PasoEnvio, PendientesService } from '../../core/sin-conexion/pendientes.service';
+import { avisarResultado } from '../../core/sin-conexion/avisos';
 
 /**
  * Alta y modificación de personas (RF-PER-003/005).
@@ -46,25 +49,46 @@ import { IconoComponent } from '../../shared/icono.component';
     SelectorFechaComponent,
     DomicilioFormComponent,
     IconoComponent,
+    AvisoBorradorComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './persona-form.component.html',
 })
-export class PersonaFormComponent implements OnInit {
-  private readonly api = inject(ApiService);
+export class PersonaFormComponent implements OnInit, AfterViewInit {
   private readonly toast = inject(ToastService);
+  private readonly pendientes = inject(PendientesService);
 
   readonly modo = input.required<'crear' | 'editar'>();
   readonly inicial = input<Persona | null>(null);
   readonly idFormulario = input('formulario-persona');
   readonly mostrarAcciones = input(true);
   readonly guardada = output<Persona>();
+  /** Sin conexión: quedó en la cola de envíos y se mandará sola (P17). */
+  readonly encolada = output<void>();
 
   readonly guardando = signal(false);
   readonly error = signal<string | null>(null);
 
   /** Sección de domicilio integrada al alta (solo modo crear). */
   private readonly formDomicilio = viewChild<DomicilioFormComponent>('formDomicilio');
+
+  /** Lo capturado se guarda solo en el equipo; si se va el internet no se pierde (P17). */
+  readonly borrador = autoguardado({
+    formulario: () => (this.alta() ? 'persona-alta' : 'persona-edicion'),
+    contexto: () => (this.alta() ? 'nueva' : (this.inicial()?.idPersona ?? '')),
+    activo: () => true,
+    capturar: () => ({
+      modelo: this.modelo,
+      domicilio: this.formDomicilio()?.domicilio ?? null,
+    }),
+    aplicar: (datos: { modelo: Record<string, string>; domicilio?: object | null }) => {
+      this.modelo = { ...this.modelo, ...datos.modelo };
+      if (datos.domicilio) this.formDomicilio()?.restaurar(datos.domicilio);
+    },
+    descripcion: () => this.descripcionEnvio(),
+    ruta: () =>
+      this.alta() ? '/personas/nueva' : `/personas/${this.inicial()?.idPersona}?pestana=datos`,
+  });
 
   // Nacimiento: hoy incluido, sin futuras (QA 03/09 reemplaza al "máximo ayer"
   // del 31/08). El selector lo acota con [soloPasado]; el backend valida igual.
@@ -130,7 +154,37 @@ export class PersonaFormComponent implements OnInit {
     return calcularEdad(this.modelo['fechaNacimiento']);
   }
 
+  private alta(): boolean {
+    return this.modo() === 'crear';
+  }
+
+  private descripcionEnvio(): string {
+    const nombre = [this.modelo['primerNombre'], this.modelo['apellidoPaterno']]
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .join(' ');
+    return `${this.alta() ? 'Alta de persona' : 'Edición de persona'} · ${nombre || 'sin nombre'}`;
+  }
+
   ngOnInit(): void {
+    this.cargarInicial();
+  }
+
+  ngAfterViewInit(): void {
+    // Con el domicilio integrado ya montado: foto base y, si hay, el borrador.
+    void this.borrador.iniciar();
+  }
+
+  /** «Empezar de cero»: vuelve a los datos guardados (o en blanco en un alta). */
+  empezarDeCero(): void {
+    void this.borrador.descartar(() => {
+      for (const clave of Object.keys(this.modelo)) this.modelo[clave] = '';
+      this.cargarInicial();
+      this.formDomicilio()?.reiniciar();
+    });
+  }
+
+  private cargarInicial(): void {
     const p = this.inicial();
     if (!p) return;
     for (const clave of Object.keys(this.modelo)) {
@@ -153,40 +207,49 @@ export class PersonaFormComponent implements OnInit {
     this.error.set(null);
     try {
       const cuerpo = { ...this.modelo, curp: this.modelo['curp'].toUpperCase().trim() };
-      let persona: Persona;
-      if (this.modo() === 'crear') {
-        // El alta exige Idempotency-Key (patrón de la plataforma).
-        persona = await this.api.post<Persona>('/api/v1/personas', cuerpo, { idempotente: true });
-        this.toast.ok('Persona registrada en el padrón.');
-        await this.guardarDomicilioIntegrado(persona.idPersona);
-      } else {
-        const id = this.inicial()?.idPersona ?? '';
-        persona = await this.api.patch<Persona>(`/api/v1/personas/${id}`, cuerpo);
-        this.toast.ok('Datos de la persona actualizados.');
+      const crear = this.modo() === 'crear';
+      const idPersona = this.inicial()?.idPersona ?? '';
+      const pasos: PasoEnvio[] = crear
+        ? [{ metodo: 'POST', url: '/api/v1/personas', cuerpo }]
+        : [{ metodo: 'PATCH', url: `/api/v1/personas/${idPersona}`, cuerpo }];
+      // Domicilio capturado durante el registro: si falla, la persona YA quedó
+      // registrada; se avisa y puede agregarse después desde el expediente.
+      const domicilio = this.formDomicilio();
+      if (crear && domicilio?.capturado()) {
+        pasos.push({
+          metodo: 'POST',
+          url: '/api/v1/personas/{{0.idPersona}}/domicilios',
+          cuerpo: { ...domicilio.domicilio },
+          opcional: true,
+          etiqueta: 'el domicilio',
+        });
       }
-      this.guardada.emit(persona);
+      // Sin conexión (o si se cae a la mitad) queda en la cola y se envía sola.
+      const resultado = await this.pendientes.enviar({
+        formulario: crear ? 'persona-alta' : 'persona-edicion',
+        contexto: crear ? 'nueva' : idPersona,
+        descripcion: this.descripcionEnvio(),
+        ruta: crear ? '/personas/nueva' : `/personas/${idPersona}?pestana=datos`,
+        datos: this.borrador.capturar(),
+        pasos,
+      });
+      avisarResultado(
+        this.toast,
+        resultado,
+        crear ? 'el registro de la persona' : 'el cambio de la persona',
+        crear
+          ? pasos.length > 1
+            ? 'Persona y domicilio registrados en el padrón.'
+            : 'Persona registrada en el padrón.'
+          : 'Datos de la persona actualizados.',
+      );
+      await this.borrador.terminar();
+      if (resultado.enviado) this.guardada.emit(resultado.resultados[0] as unknown as Persona);
+      else this.encolada.emit();
     } catch (err) {
       this.toast.error(presentarErrorFormulario(formulario, evento, err));
     } finally {
       this.guardando.set(false);
-    }
-  }
-
-  /**
-   * Domicilio capturado durante el registro (integrado, sin pasos
-   * posteriores). Si falla, la persona YA quedó registrada: se avisa y el
-   * domicilio puede agregarse después desde el expediente.
-   */
-  private async guardarDomicilioIntegrado(idPersona: string): Promise<void> {
-    const formulario = this.formDomicilio();
-    if (!formulario?.capturado()) return;
-    try {
-      await this.api.post(`/api/v1/personas/${idPersona}/domicilios`, formulario.domicilio);
-      this.toast.ok('Domicilio registrado junto con la persona.');
-    } catch (err) {
-      this.toast.error(
-        `La persona se registró, pero el domicilio no se pudo guardar: ${mensajeDe(err)}`,
-      );
     }
   }
 }

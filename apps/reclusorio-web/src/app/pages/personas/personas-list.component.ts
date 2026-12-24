@@ -2,6 +2,7 @@ import {
   computed,
   ChangeDetectionStrategy,
   Component,
+  effect,
   inject,
   OnInit,
   signal,
@@ -10,6 +11,7 @@ import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
+import { PendientesService } from '../../core/sin-conexion/pendientes.service';
 import { PermisoDirective } from '../../core/permiso.directive';
 import { PaginadorComponent } from '../../shared/paginador.component';
 import { Paginado, Persona } from '../../core/models';
@@ -59,6 +61,14 @@ export class PersonasListComponent implements OnInit {
   readonly cargando = signal(false);
   readonly error = signal<string | null>(null);
   readonly mostrarAlta = signal(false);
+  private readonly pendientes = inject(PendientesService);
+
+  constructor() {
+    // Un alta capturada sin conexión ya subió: aparece en la lista (P17).
+    effect(() => {
+      if (this.pendientes.ultimoEnvio()?.formulario === 'persona-alta') void this.cargar(1);
+    });
+  }
   textoBusqueda = '';
   curpBusqueda = '';
 

@@ -21,6 +21,11 @@
     [class.p-6]="!enModal()"
     (ngSubmit)="crear(formularioIncidencia, $event)"
   >
+    <rw-aviso-borrador
+      class="md:col-span-2"
+      [fecha]="borrador.recuperado()"
+      (empezarDeCero)="empezarDeCero()"
+    />
     <div>
       <label class="campo-etiqueta obligatorio" for="incCentro">Centro penitenciario</label>
       <rw-select-buscable

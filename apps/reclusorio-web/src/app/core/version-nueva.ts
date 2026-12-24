@@ -13,21 +13,39 @@ export function esModuloNoEncontrado(error: unknown): boolean {
   return MODULO_NO_ENCONTRADO.test(mensaje);
 }
 
+/** ¿Responde el servidor del front? (sin conexión el `import()` también falla). */
+async function servidorResponde(): Promise<boolean> {
+  try {
+    const respuesta = await fetch('/', { method: 'HEAD', cache: 'no-store' });
+    return respuesta.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Tras un despliegue, una pestaña abierta desde antes sigue con el `main`
  * viejo y, al navegar, pide pedazos (chunk-*.js) que ya no existen: la
  * navegación falla y la app parece congelada. Aquí se recarga la página en la
  * ruta destino para traer la versión nueva (nginx sirve index.html con
  * no-store). Si el archivo falta de verdad, no entra en ciclo: a lo más una
- * recarga por minuto. Devuelve si recargó.
+ * recarga por minuto. Sin conexión NO recarga (el navegador mostraría su
+ * página de error): se queda en la pantalla actual y avisa (P17). Resuelve si
+ * recargó.
  */
-export function recargarSiHayVersionNueva(
+export async function recargarSiHayVersionNueva(
   evento: NavigationError,
   almacen: Pick<Storage, 'getItem' | 'setItem'> = sessionStorage,
   ubicacion: Pick<Location, 'assign'> = location,
   ahora: number = Date.now(),
-): boolean {
+  responde: () => Promise<boolean> = servidorResponde,
+  alNoHaberConexion: () => void = () => undefined,
+): Promise<boolean> {
   if (!esModuloNoEncontrado(evento.error)) return false;
+  if (!(await responde())) {
+    alNoHaberConexion();
+    return false;
+  }
   try {
     const ultima = Number(almacen.getItem(CLAVE_RECARGA) ?? 0);
     if (ahora - ultima < ESPERA_ENTRE_RECARGAS_MS) return false;

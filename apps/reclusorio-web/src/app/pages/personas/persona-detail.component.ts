@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule, NgForm } from '@angular/forms';
@@ -21,6 +31,11 @@ import { DomicilioFormComponent } from '../../shared/domicilio-form.component';
 import { ModalFormulario } from '../../shared/modal-formulario/modal-formulario';
 import { presentarErrorFormulario, validarFormulario } from '../../core/validacion-formulario';
 import { IconoComponent } from '../../shared/icono.component';
+import { AvisoBorradorComponent } from '../../shared/aviso-borrador.component';
+import { autoguardado } from '../../core/sin-conexion/autoguardado';
+import { BorradoresService } from '../../core/sin-conexion/borradores.service';
+import { PendientesService } from '../../core/sin-conexion/pendientes.service';
+import { avisarResultado } from '../../core/sin-conexion/avisos';
 
 type Pestana =
   | 'datos'
@@ -64,6 +79,7 @@ const PESTANAS: { clave: Pestana; etiqueta: string; numero: string }[] = [
     DomicilioFormComponent,
     ModalFormulario,
     IconoComponent,
+    AvisoBorradorComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './persona-detail.component.html',
@@ -71,6 +87,8 @@ const PESTANAS: { clave: Pestana; etiqueta: string; numero: string }[] = [
 export class PersonaDetailComponent {
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
+  private readonly borradores = inject(BorradoresService);
+  private readonly pendientes = inject(PendientesService);
 
   /** Enlazado desde el parámetro de la ruta (withComponentInputBinding). */
   readonly idPersona = input.required<string>();
@@ -92,6 +110,24 @@ export class PersonaDetailComponent {
   /** Domicilio guardado cuyo mapa (solo lectura) está desplegado. */
   readonly mapaAbierto = signal<string | null>(null);
 
+  /** Formulario de domicilio del modal (existe solo con el modal abierto). */
+  private readonly formDomicilio = viewChild<DomicilioFormComponent>('formDomicilio');
+  /** Cambia solo al cargar otra persona (no en cada recarga del expediente). */
+  private readonly idCargado = computed(() => this.persona()?.idPersona ?? null);
+
+  /** El domicilio que se captura se guarda solo en el equipo (P17). */
+  readonly borradorDomicilio = autoguardado({
+    formulario: 'domicilio',
+    contexto: () => `${this.idPersona()}:${this.domicilioEnEdicion()?.idDomicilio ?? 'nuevo'}`,
+    activo: () => this.mostrarFormDomicilio() && !!this.formDomicilio(),
+    capturar: () => this.formDomicilio()?.domicilio ?? null,
+    aplicar: (datos: object | null) => {
+      if (datos) this.formDomicilio()?.restaurar(datos);
+    },
+    descripcion: () => this.descripcionDomicilio(),
+    ruta: () => `/personas/${this.idPersona()}?pestana=domicilios`,
+  });
+
   constructor() {
     effect(() => {
       const id = this.idPersona();
@@ -101,6 +137,81 @@ export class PersonaDetailComponent {
       const solicitada = this.pestanaInicial();
       const valida = PESTANAS.find((p) => p.clave === solicitada);
       if (valida) this.pestana.set(valida.clave);
+    });
+    // Modal de domicilio recién montado: foto base y, si hay, su borrador.
+    effect(() => {
+      if (this.formDomicilio()) untracked(() => void this.borradorDomicilio.iniciar());
+    });
+    // Al entrar a «Datos» o «Domicilios» con una captura a medias, se reabre.
+    effect(() => {
+      const pestana = this.pestana();
+      if (this.idCargado()) untracked(() => void this.abrirBorradores(pestana));
+    });
+    // «Continuar» desde la barra superior estando ya en este expediente.
+    effect(() => {
+      const pedido = this.borradores.solicitud();
+      untracked(() => {
+        if (!pedido?.contexto.startsWith(this.idPersona())) return;
+        const destino =
+          pedido.formulario === 'persona-edicion'
+            ? 'datos'
+            : pedido.formulario === 'domicilio'
+              ? 'domicilios'
+              : null;
+        if (!destino) return;
+        this.pestana.set(destino);
+        void this.abrirBorradores(destino);
+      });
+    });
+    // Cambios capturados sin conexión ya subieron: se recarga el expediente.
+    effect(() => {
+      const envio = this.pendientes.ultimoEnvio();
+      untracked(() => {
+        const id = this.idPersona();
+        const propio = envio?.formulario === 'persona-edicion' || envio?.formulario === 'domicilio';
+        if (propio && envio.contexto.startsWith(id)) void this.cargar(id);
+      });
+    });
+  }
+
+  /** Reabre la edición o el domicilio que se quedaron a medias (P17). */
+  private async abrirBorradores(pestana: Pestana): Promise<void> {
+    if (pestana !== 'datos' && pestana !== 'domicilios') return;
+    await this.borradores.refrescar();
+    if (this.editando() || this.mostrarFormDomicilio() || this.pestana() !== pestana) return;
+    const id = this.idPersona();
+    const mios = this.borradores.lista();
+    if (pestana === 'datos') {
+      if (mios.some((b) => b.formulario === 'persona-edicion' && b.contexto === id)) {
+        this.editando.set(true);
+      }
+      return;
+    }
+    const borrador = mios.find(
+      (b) => b.formulario === 'domicilio' && b.contexto.startsWith(`${id}:`),
+    );
+    if (!borrador) return;
+    const idDomicilio = borrador.contexto.slice(id.length + 1);
+    if (idDomicilio === 'nuevo') {
+      this.domicilioEnEdicion.set(null);
+      this.mostrarFormDomicilio.set(true);
+      return;
+    }
+    const domicilio = this.persona()?.domicilios?.find((d) => d.idDomicilio === idDomicilio);
+    if (domicilio) this.editarDomicilio(domicilio);
+  }
+
+  private descripcionDomicilio(): string {
+    const tipo = this.domicilioEnEdicion() ? 'Edición de domicilio' : 'Domicilio nuevo';
+    return `${tipo} · ${this.nombre() || 'expediente'}`;
+  }
+
+  empezarDeCeroDomicilio(): void {
+    void this.borradorDomicilio.descartar(() => {
+      const enEdicion = this.domicilioEnEdicion();
+      const formulario = this.formDomicilio();
+      if (enEdicion) formulario?.cargar(enEdicion);
+      else formulario?.reiniciar();
     });
   }
 
@@ -157,6 +268,8 @@ export class PersonaDetailComponent {
   }
 
   alternarFormDomicilio(): void {
+    // Lo último tecleado queda en el borrador antes de cerrar (Esc/clic fuera).
+    if (this.mostrarFormDomicilio()) this.borradorDomicilio.revisar();
     this.mostrarFormDomicilio.update((visible) => !visible);
     if (!this.mostrarFormDomicilio()) this.domicilioEnEdicion.set(null);
     this.errorDomicilio.set(null);
@@ -184,24 +297,40 @@ export class PersonaDetailComponent {
     this.guardandoDomicilio.set(true);
     this.errorDomicilio.set(null);
     const enEdicion = this.domicilioEnEdicion();
+    const id = this.idPersona();
     try {
-      if (enEdicion?.idDomicilio) {
-        await this.api.patch<Domicilio>(
-          `/api/v1/personas/${this.idPersona()}/domicilios/${enEdicion.idDomicilio}`,
-          formulario.domicilio,
-        );
-        this.toast.ok('Domicilio actualizado.');
-      } else {
-        await this.api.post<Domicilio>(
-          `/api/v1/personas/${this.idPersona()}/domicilios`,
-          formulario.domicilio,
-        );
-        this.toast.ok('Domicilio agregado.');
-      }
+      // Sin conexión (o si se cae a la mitad) queda en la cola y se envía solo (P17).
+      const resultado = await this.pendientes.enviar({
+        formulario: 'domicilio',
+        contexto: `${id}:${enEdicion?.idDomicilio ?? 'nuevo'}`,
+        descripcion: this.descripcionDomicilio(),
+        ruta: `/personas/${id}?pestana=domicilios`,
+        datos: this.borradorDomicilio.capturar(),
+        pasos: [
+          enEdicion?.idDomicilio
+            ? {
+                metodo: 'PATCH',
+                url: `/api/v1/personas/${id}/domicilios/${enEdicion.idDomicilio}`,
+                cuerpo: { ...formulario.domicilio },
+              }
+            : {
+                metodo: 'POST',
+                url: `/api/v1/personas/${id}/domicilios`,
+                cuerpo: { ...formulario.domicilio },
+              },
+        ],
+      });
+      avisarResultado(
+        this.toast,
+        resultado,
+        'el domicilio',
+        enEdicion ? 'Domicilio actualizado.' : 'Domicilio agregado.',
+      );
+      await this.borradorDomicilio.terminar();
       this.mostrarFormDomicilio.set(false);
       this.domicilioEnEdicion.set(null);
       formulario.reiniciar();
-      await this.cargar(this.idPersona());
+      if (resultado.enviado) await this.cargar(id);
     } catch (err) {
       this.toast.error(presentarErrorFormulario(formularioAngular, evento, err));
     } finally {

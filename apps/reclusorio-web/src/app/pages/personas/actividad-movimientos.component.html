@@ -16,6 +16,13 @@
     </button>
   </header>
 
+  <rw-pendientes-aviso
+    formulario="movimiento"
+    [contexto]="idPersona()"
+    singular="registro de movimiento"
+    plural="registros de movimiento"
+  />
+
   @if (mostrarForm()) {
     <rw-modal-formulario
       titulo="Registrar movimiento"
@@ -31,6 +38,11 @@
         class="grid gap-4 md:grid-cols-3"
         (ngSubmit)="crear(formularioMovimiento, $event)"
       >
+        <rw-aviso-borrador
+          class="col-span-full"
+          [fecha]="borrador.recuperado()"
+          (empezarDeCero)="empezarDeCero()"
+        />
         <div>
           <label class="campo-etiqueta obligatorio" for="movTipo">Tipo de movimiento</label>
           <rw-select-buscable

@@ -1,10 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  effect,
   inject,
   input,
   OnInit,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -22,6 +24,11 @@ import { mensajeDe } from '../../core/problem';
 import { RevisionRegistroComponent } from '../../shared/revision-registro.component';
 import { ModalFormulario } from '../../shared/modal-formulario/modal-formulario';
 import { IconoComponent } from '../../shared/icono.component';
+import { AvisoBorradorComponent } from '../../shared/aviso-borrador.component';
+import { PendientesAvisoComponent } from '../../shared/pendientes-aviso.component';
+import { autoguardado } from '../../core/sin-conexion/autoguardado';
+import { PendientesService } from '../../core/sin-conexion/pendientes.service';
+import { avisarResultado, idCreado } from '../../core/sin-conexion/avisos';
 import {
   fechaParaApi,
   presentarErrorFormulario,
@@ -43,6 +50,8 @@ import {
     RevisionRegistroComponent,
     ModalFormulario,
     IconoComponent,
+    AvisoBorradorComponent,
+    PendientesAvisoComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './actividad-ingresos.component.html',
@@ -65,8 +74,11 @@ export class ActividadIngresosComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly catalogos = inject(CatalogosService);
   private readonly toast = inject(ToastService);
+  private readonly pendientes = inject(PendientesService);
 
   readonly idPersona = input.required<string>();
+  /** Para la descripción del borrador / envío pendiente (P17). */
+  readonly nombrePersona = input('');
 
   readonly registros = signal<IngresoEgreso[]>([]);
   readonly cargando = signal(false);
@@ -95,9 +107,43 @@ export class ActividadIngresosComponent implements OnInit {
     autoridad: '',
   };
 
+  /** Lo capturado se guarda solo en el equipo; si se va el internet no se pierde (P17). */
+  readonly borrador = autoguardado({
+    formulario: 'ingreso',
+    contexto: () => this.idPersona(),
+    activo: () => this.mostrarForm(),
+    capturar: () => ({ forma: this.forma }),
+    aplicar: (datos: { forma: Record<string, string> }) => {
+      this.forma = { ...this.forma, ...datos.forma };
+    },
+    descripcion: () => this.descripcionEnvio(),
+    abrir: () => this.alternarForm(),
+    ruta: () => `/personas/${this.idPersona()}?pestana=ingresos`,
+  });
+
+  constructor() {
+    // Un registro capturado sin conexión ya subió: se refresca la lista.
+    effect(() => {
+      const envio = this.pendientes.ultimoEnvio();
+      if (envio?.formulario === 'ingreso' && envio.contexto === untracked(this.idPersona)) {
+        void this.cargar();
+      }
+    });
+  }
+
+  private descripcionEnvio(): string {
+    return `Ingreso / libertad · ${this.nombrePersona() || 'expediente'}`;
+  }
+
   ngOnInit(): void {
     void this.cargarCatalogos();
     void this.cargar();
+    // Al volver al expediente con una captura a medias, se reabre tal cual.
+    void this.borrador.abrirSiHay();
+  }
+
+  empezarDeCero(): void {
+    void this.borrador.descartar(() => this.limpiarCaptura());
   }
 
   alternarExpandido(id: string): void {
@@ -116,10 +162,16 @@ export class ActividadIngresosComponent implements OnInit {
     }
   }
 
-  /** Abre/cierra la captura descartando lo tecleado en un intento previo. */
+  /**
+   * Abre/cierra la captura. Cerrar no borra el borrador (el modal también se
+   * cierra con Esc o un clic fuera): al reabrir se recupera lo capturado.
+   */
   alternarForm(): void {
-    this.mostrarForm.set(!this.mostrarForm());
+    const abrir = !this.mostrarForm();
+    if (!abrir) this.borrador.revisar(); // lo último tecleado, antes de limpiar
+    this.mostrarForm.set(abrir);
     this.limpiarCaptura();
+    if (abrir) void this.borrador.iniciar();
   }
 
   /** Deja el formulario en blanco para la siguiente captura. */
@@ -159,18 +211,37 @@ export class ActividadIngresosComponent implements OnInit {
     this.guardando.set(true);
     this.errorForm.set(null);
     try {
-      const creado = await this.api.post<Record<string, string>>(
-        `/api/v1/personas/${this.idPersona()}/ingresos-egresos`,
-        {
-          ...this.forma,
-          fecha: fechaParaApi(this.forma['fecha']),
-        },
+      // Sin conexión (o si se cae a la mitad) queda en la cola y se envía solo (P17).
+      const resultado = await this.pendientes.enviar({
+        formulario: 'ingreso',
+        contexto: this.idPersona(),
+        descripcion: this.descripcionEnvio(),
+        ruta: `/personas/${this.idPersona()}?pestana=ingresos`,
+        datos: this.borrador.capturar(),
+        pasos: [
+          {
+            metodo: 'POST',
+            url: `/api/v1/personas/${this.idPersona()}/ingresos-egresos`,
+            cuerpo: {
+              ...this.forma,
+              fecha: fechaParaApi(this.forma['fecha']),
+            },
+          },
+        ],
+      });
+      const idIngresoEgreso = idCreado(resultado, 'idIngresoEgreso');
+      if (idIngresoEgreso) await this.archivosCaptura()?.subirA('idIngresoEgreso', idIngresoEgreso);
+      avisarResultado(
+        this.toast,
+        resultado,
+        'el ingreso/libertad',
+        'Ingreso/libertad registrado.',
+        this.archivosCaptura()?.seleccionados().length ?? 0,
       );
-      await this.archivosCaptura()?.subirA('idIngresoEgreso', creado['idIngresoEgreso']);
-      this.toast.ok('Ingreso/libertad registrado.');
+      await this.borrador.terminar();
       this.mostrarForm.set(false);
       this.limpiarCaptura();
-      await this.cargar();
+      if (resultado.enviado) await this.cargar();
     } catch (err) {
       this.toast.error(presentarErrorFormulario(formulario, evento, err));
     } finally {

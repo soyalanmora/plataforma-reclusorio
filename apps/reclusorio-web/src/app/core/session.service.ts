@@ -3,6 +3,7 @@ import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { ToastService } from './toast.service';
 import { SesionInfo } from './models';
+import { esErrorDeRed } from './sin-conexion/conexion.service';
 
 const AVISO_SEGUNDOS = 5 * 60; // RF-UI: aviso a 5 minutos de expirar
 
@@ -42,7 +43,14 @@ export class SessionService {
       await this.auth.refrescar();
       await this.sincronizar();
       this.toast.ok('Sesión extendida 30 minutos más.');
-    } catch {
+    } catch (err) {
+      if (esErrorDeRed(err)) {
+        // Sin conexión: la sesión no se cierra y lo capturado queda a salvo (P17).
+        this.toast.error(
+          'Sin conexión: no se pudo extender la sesión. Reintenta cuando vuelva el internet.',
+        );
+        return;
+      }
       this.auth.forzarLogout('No fue posible extender la sesión; inicia sesión nuevamente.');
     } finally {
       this.extendiendo.set(false);

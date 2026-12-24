@@ -26,6 +26,7 @@ import { PersonasModule, PersonasService } from '../personas/personas.module';
 import { ElementosModule, ElementosService } from '../elementos/elementos.module';
 import { ValidadorCatalogos } from '../actividades/validador-catalogos.service';
 import { NotificadorDominio } from '../notificaciones/notificador-dominio';
+import { AltaIdempotente } from '../comun/alta-idempotente';
 
 class CrearIncidenciaDto {
   @IsUUID() idCentroPenitenciario!: string;
@@ -281,6 +282,7 @@ export class IncidenciasController {
   }
 
   @Post()
+  @AltaIdempotente()
   @RequirePermissions('incidencias:crear')
   @ApiOperation({ summary: 'Registrar incidencia independiente — sin personas es válido' })
   crear(@Body() dto: CrearIncidenciaDto) {
@@ -288,6 +290,7 @@ export class IncidenciasController {
   }
 
   @Post(':id/personas')
+  @AltaIdempotente()
   @RequirePermissions('incidencias:asociar')
   @ApiOperation({ summary: 'Asociar persona existente' })
   asociarPersona(@Param('id') id: string, @Body() dto: AsociarPersonaDto) {
@@ -295,6 +298,7 @@ export class IncidenciasController {
   }
 
   @Post(':id/autoridades')
+  @AltaIdempotente()
   @RequirePermissions('incidencias:asociar')
   @ApiOperation({ summary: 'Asociar autoridad de apoyo' })
   asociarAutoridad(@Param('id') id: string, @Body() dto: AsociarAutoridadDto) {
@@ -302,6 +306,7 @@ export class IncidenciasController {
   }
 
   @Post(':id/elementos')
+  @AltaIdempotente()
   @RequirePermissions('incidencias:asociar')
   @ApiOperation({ summary: 'Asociar elemento; puede marcarse como primer respondiente' })
   asociarElemento(@Param('id') id: string, @Body() dto: AsociarElementoIncidenciaDto) {

@@ -28,6 +28,10 @@ import {
   validarFormulario,
 } from '../../core/validacion-formulario';
 import { IconoComponent } from '../../shared/icono.component';
+import { AvisoBorradorComponent } from '../../shared/aviso-borrador.component';
+import { autoguardado } from '../../core/sin-conexion/autoguardado';
+import { PendientesService } from '../../core/sin-conexion/pendientes.service';
+import { avisarResultado, idCreado } from '../../core/sin-conexion/avisos';
 
 /**
  * Alta de incidencia (RF-INC-001/002/006/007): válida sin personas. Personas,
@@ -47,6 +51,7 @@ import { IconoComponent } from '../../shared/icono.component';
     ArchivosCapturaComponent,
     IconoComponent,
     PermisoDirective,
+    AvisoBorradorComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './incidencia-nueva.component.html',
@@ -59,11 +64,14 @@ export class IncidenciaNuevaComponent implements OnInit {
   private readonly catalogos = inject(CatalogosService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly pendientes = inject(PendientesService);
 
   readonly enModal = input(false);
   readonly idFormulario = input('formulario-incidencia');
   readonly mostrarAcciones = input(true);
   readonly guardada = output<Incidencia>();
+  /** Sin conexión: quedó en la cola de envíos y se mandará sola (P17). */
+  readonly encolada = output<void>();
 
   readonly centros = signal<ValorCatalogo[]>([]);
   readonly tipos = signal<ValorCatalogo[]>([]);
@@ -97,7 +105,58 @@ export class IncidenciaNuevaComponent implements OnInit {
     narrativa: '',
   };
 
+  /** Lo capturado se guarda solo en el equipo; si se va el internet no se pierde (P17). */
+  readonly borrador = autoguardado({
+    formulario: 'incidencia-nueva',
+    contexto: () => 'nueva',
+    activo: () => true,
+    capturar: () => ({
+      forma: this.forma,
+      elementos: this.elementosCaptura(),
+      personas: this.personasCaptura(),
+      autoridades: this.autoridadesCaptura(),
+    }),
+    aplicar: (datos: {
+      forma: Record<string, string>;
+      elementos?: { elemento: Elemento; primerRespondiente: boolean }[];
+      personas?: Persona[];
+      autoridades?: ValorCatalogo[];
+    }) => {
+      this.forma = { ...this.forma, ...datos.forma };
+      this.elementosCaptura.set(datos.elementos ?? []);
+      this.personasCaptura.set(datos.personas ?? []);
+      this.autoridadesCaptura.set(datos.autoridades ?? []);
+    },
+    descripcion: () => this.descripcionEnvio(),
+    ruta: () => '/incidencias/nueva',
+  });
+
+  private descripcionEnvio(): string {
+    const texto = (this.forma['descripcion'] ?? '').trim();
+    return `Incidencia nueva · ${texto ? texto.slice(0, 60) : 'sin descripción'}`;
+  }
+
+  empezarDeCero(): void {
+    void this.borrador.descartar(() => {
+      this.forma = {
+        idCentroPenitenciario: '',
+        idTipoIncidencia: '',
+        fecha: '',
+        descripcion: '',
+        iph: '',
+        primerRespondiente: '',
+        narrativa: '',
+      };
+      this.elementosCaptura.set([]);
+      this.personasCaptura.set([]);
+      this.autoridadesCaptura.set([]);
+      this.candidatasPersonas.set([]);
+      this.archivosCaptura()?.limpiar();
+    });
+  }
+
   ngOnInit(): void {
+    void this.borrador.iniciar();
     void this.catalogos
       .valores('centros')
       .then((v) => this.centros.set(v))
@@ -159,34 +218,6 @@ export class IncidenciaNuevaComponent implements OnInit {
     this.autoridadesCaptura.update((lista) => lista.filter((a) => a.id !== id));
   }
 
-  /** Asocia personas y autoridades elegidas; un fallo no revierte la captura. */
-  private async asociarPersonasYAutoridades(idIncidencia: string): Promise<void> {
-    for (const p of this.personasCaptura()) {
-      try {
-        await this.api.post(`/api/v1/incidencias/${idIncidencia}/personas`, {
-          idPersona: p.idPersona,
-        });
-      } catch (err) {
-        this.toast.error(
-          `La incidencia se guardó, pero "${nombreCompleto(p)}" no se pudo asociar: ${mensajeDe(err)}`,
-        );
-      }
-    }
-    this.personasCaptura.set([]);
-    for (const a of this.autoridadesCaptura()) {
-      try {
-        await this.api.post(`/api/v1/incidencias/${idIncidencia}/autoridades`, {
-          idAutoridad: a.id,
-        });
-      } catch (err) {
-        this.toast.error(
-          `La incidencia se guardó, pero la autoridad "${a.nombre}" no se pudo asociar: ${mensajeDe(err)}`,
-        );
-      }
-    }
-    this.autoridadesCaptura.set([]);
-  }
-
   agregarElementoCaptura(elemento: Elemento): void {
     if (this.elementosCaptura().some((e) => e.elemento.idElemento === elemento.idElemento)) {
       this.toast.error('Ese elemento ya está en la lista de la captura.');
@@ -205,23 +236,6 @@ export class IncidenciaNuevaComponent implements OnInit {
     );
   }
 
-  /** Asocia lo elegido a la incidencia recién creada; un fallo no revierte la captura. */
-  private async asociarElementosCaptura(idIncidencia: string): Promise<void> {
-    for (const { elemento, primerRespondiente } of this.elementosCaptura()) {
-      try {
-        await this.api.post(`/api/v1/incidencias/${idIncidencia}/elementos`, {
-          idElemento: elemento.idElemento,
-          primerRespondiente: primerRespondiente || undefined,
-        });
-      } catch (err) {
-        this.toast.error(
-          `La incidencia se guardó, pero "${nombreElemento(elemento)}" no se pudo asociar: ${mensajeDe(err)}`,
-        );
-      }
-    }
-    this.elementosCaptura.set([]);
-  }
-
   async crear(formulario: NgForm, evento: SubmitEvent): Promise<void> {
     const errorValidacion = validarFormulario(formulario, evento);
     if (errorValidacion) {
@@ -232,14 +246,61 @@ export class IncidenciaNuevaComponent implements OnInit {
     this.guardando.set(true);
     this.error.set(null);
     try {
-      const incidencia = await this.api.post<Incidencia>('/api/v1/incidencias', {
-        ...this.forma,
-        fecha: fechaParaApi(this.forma['fecha']),
+      // Sin conexión (o si se cae a la mitad) queda en la cola y se envía sola (P17).
+      const resultado = await this.pendientes.enviar({
+        formulario: 'incidencia-nueva',
+        contexto: 'nueva',
+        descripcion: this.descripcionEnvio(),
+        ruta: '/incidencias/nueva',
+        datos: this.borrador.capturar(),
+        pasos: [
+          {
+            metodo: 'POST',
+            url: '/api/v1/incidencias',
+            cuerpo: { ...this.forma, fecha: fechaParaApi(this.forma['fecha']) },
+          },
+          ...this.elementosCaptura().map(({ elemento, primerRespondiente }) => ({
+            metodo: 'POST' as const,
+            url: '/api/v1/incidencias/{{0.idIncidencia}}/elementos',
+            cuerpo: {
+              idElemento: elemento.idElemento,
+              primerRespondiente: primerRespondiente || undefined,
+            },
+            opcional: true,
+            etiqueta: `el elemento «${nombreElemento(elemento)}»`,
+          })),
+          ...this.personasCaptura().map((persona) => ({
+            metodo: 'POST' as const,
+            url: '/api/v1/incidencias/{{0.idIncidencia}}/personas',
+            cuerpo: { idPersona: persona.idPersona },
+            opcional: true,
+            etiqueta: `la persona «${nombreCompleto(persona)}»`,
+          })),
+          ...this.autoridadesCaptura().map((autoridad) => ({
+            metodo: 'POST' as const,
+            url: '/api/v1/incidencias/{{0.idIncidencia}}/autoridades',
+            cuerpo: { idAutoridad: autoridad.id },
+            opcional: true,
+            etiqueta: `la autoridad «${autoridad.nombre}»`,
+          })),
+        ],
       });
-      await this.asociarElementosCaptura(incidencia.idIncidencia);
-      await this.asociarPersonasYAutoridades(incidencia.idIncidencia);
-      await this.archivosCaptura()?.subirA('idIncidencia', incidencia.idIncidencia);
-      this.toast.ok('Incidencia registrada.');
+      const idIncidencia = idCreado(resultado, 'idIncidencia');
+      if (idIncidencia) await this.archivosCaptura()?.subirA('idIncidencia', idIncidencia);
+      avisarResultado(
+        this.toast,
+        resultado,
+        'la incidencia',
+        'Incidencia registrada.',
+        this.archivosCaptura()?.seleccionados().length ?? 0,
+      );
+      await this.borrador.terminar();
+      if (!resultado.enviado) {
+        this.encolada.emit();
+        if (!this.enModal()) await this.router.navigate(['/incidencias']);
+        return;
+      }
+      const incidencia = resultado.resultados[0] as unknown as Incidencia;
       if (this.enModal()) this.guardada.emit(incidencia);
       else await this.router.navigate(['/incidencias', incidencia.idIncidencia]);
     } catch (err) {

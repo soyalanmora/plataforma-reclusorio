@@ -34,6 +34,7 @@ import { RequirePermissions } from '@icms/auth';
 import { Idempotent } from '@icms/redis';
 import { Domicilio, Persona } from '../entities/persona.entities';
 import { NotificadorDominio } from '../notificaciones/notificador-dominio';
+import { AltaIdempotente, RETENCION_IDEMPOTENCIA_S } from '../comun/alta-idempotente';
 
 /**
  * DTO de alta (RF-PER-003). Obligatoriedad según DP-007: primerNombre, curp
@@ -319,7 +320,7 @@ export class PersonasController {
 
   @Post()
   @RequirePermissions('personas:crear')
-  @Idempotent()
+  @Idempotent(RETENCION_IDEMPOTENCIA_S)
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Clave de idempotencia (UUID)' })
   @ApiOperation({ summary: 'Alta de persona (DP-007: nombre, CURP y fecha de nacimiento obligatorios)' })
   crear(@Body() dto: CrearPersonaDto) {
@@ -341,6 +342,7 @@ export class PersonasController {
   }
 
   @Post(':idPersona/domicilios')
+  @AltaIdempotente()
   @RequirePermissions('personas:modificar')
   @ApiOperation({ summary: 'Agregar un domicilio (números alfanuméricos como 12-A o S/N)' })
   agregarDomicilio(@Param('idPersona') idPersona: string, @Body() dto: CrearDomicilioDto) {

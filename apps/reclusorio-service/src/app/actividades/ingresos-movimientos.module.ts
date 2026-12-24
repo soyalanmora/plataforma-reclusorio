@@ -13,6 +13,7 @@ import { PersonasModule, PersonasService } from '../personas/personas.module';
 import { ValidadorCatalogos } from './validador-catalogos.service';
 import { NotificadorDominio } from '../notificaciones/notificador-dominio';
 import { EstadoRevision, marcarRevision } from './revision';
+import { AltaIdempotente } from '../comun/alta-idempotente';
 
 class CrearIngresoEgresoDto {
   @IsUUID() idTipoIngresoEgreso!: string;
@@ -212,6 +213,7 @@ export class IngresosEgresosController {
   }
 
   @Post('personas/:idPersona/ingresos-egresos')
+  @AltaIdempotente()
   @RequirePermissions('ingresos:crear')
   @ApiOperation({ summary: 'Registrar ingreso o libertad' })
   crear(@Param('idPersona') idPersona: string, @Body() dto: CrearIngresoEgresoDto) {
@@ -264,6 +266,7 @@ export class MovimientosController {
   }
 
   @Post('personas/:idPersona/movimientos')
+  @AltaIdempotente()
   @RequirePermissions('movimientos:crear')
   @ApiOperation({ summary: 'Registrar movimiento con origen/destino de catálogo' })
   crear(@Param('idPersona') idPersona: string, @Body() dto: CrearMovimientoDto) {

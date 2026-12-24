@@ -32,6 +32,7 @@ import { ElementosModule, ElementosService } from '../elementos/elementos.module
 import { ValidadorCatalogos } from './validador-catalogos.service';
 import { NotificadorDominio } from '../notificaciones/notificador-dominio';
 import { EstadoRevision, marcarRevision } from './revision';
+import { AltaIdempotente } from '../comun/alta-idempotente';
 
 class CrearAudienciaDto {
   @IsDateString() fecha!: string;
@@ -268,6 +269,7 @@ export class AudienciasController {
   }
 
   @Post('personas/:idPersona/audiencias')
+  @AltaIdempotente()
   @RequirePermissions('audiencias:crear')
   @ApiOperation({ summary: 'Registrar audiencia con datos jurídicos y clasificación' })
   crear(@Param('idPersona') idPersona: string, @Body() dto: CrearAudienciaDto) {
@@ -282,6 +284,7 @@ export class AudienciasController {
   }
 
   @Post('audiencias/:id/elementos')
+  @AltaIdempotente()
   @RequirePermissions('audiencias:asociar')
   @ApiOperation({ summary: 'Asociar un elemento participante (sin duplicados)' })
   asociar(@Param('id') id: string, @Body() dto: AsociarElementoDto) {
@@ -317,6 +320,7 @@ export class TrasladosController {
   }
 
   @Post('personas/:idPersona/traslados')
+  @AltaIdempotente()
   @RequirePermissions('traslados:crear')
   @ApiOperation({ summary: 'Registrar traslado con tipo, destino y estatus de catálogo' })
   crear(@Param('idPersona') idPersona: string, @Body() dto: CrearTrasladoDto) {
@@ -340,6 +344,7 @@ export class TrasladosController {
   }
 
   @Post('traslados/:id/elementos')
+  @AltaIdempotente()
   @RequirePermissions('traslados:asociar')
   @ApiOperation({ summary: 'Asociar un elemento participante (sin duplicados)' })
   asociar(@Param('id') id: string, @Body() dto: AsociarElementoDto) {

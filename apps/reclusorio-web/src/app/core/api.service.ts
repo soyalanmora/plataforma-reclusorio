@@ -10,7 +10,8 @@ type Params = Record<string, string | number | boolean | undefined | null>;
  * - Respuestas 2xx envueltas en { success, data } → aquí se desenvuelven.
  * - `forbidNonWhitelisted` en el backend → los cuerpos se LIMPIAN de
  *   campos vacíos antes de enviarse (RF-GEN-004: el backend es la autoridad).
- * - POST de alta de persona exige header `Idempotency-Key` (UUID).
+ * - POST de alta de persona exige header `Idempotency-Key` (UUID); el resto de
+ *   las altas la aceptan (envíos pendientes sin conexión, P17).
  */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -22,8 +23,17 @@ export class ApiService {
     ).then((r) => r.data);
   }
 
-  post<T>(url: string, body: object, opciones?: { idempotente?: boolean }): Promise<T> {
-    const headers = opciones?.idempotente ? { 'Idempotency-Key': crypto.randomUUID() } : undefined;
+  /**
+   * `clave`: Idempotency-Key fija (envíos pendientes: el reintento usa la
+   * misma para no duplicar). `idempotente`: genera una nueva.
+   */
+  post<T>(
+    url: string,
+    body: object,
+    opciones?: { idempotente?: boolean; clave?: string },
+  ): Promise<T> {
+    const clave = opciones?.clave ?? (opciones?.idempotente ? crypto.randomUUID() : undefined);
+    const headers = clave ? { 'Idempotency-Key': clave } : undefined;
     return firstValueFrom(
       this.http.post<ApiEnvelope<T>>(url, limpiarCuerpo(body), { headers }),
     ).then((r) => r.data);

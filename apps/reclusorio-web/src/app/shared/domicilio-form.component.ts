@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  inject,
+  OnInit,
+  input,
+} from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Domicilio } from '../core/models';
@@ -49,6 +56,8 @@ export class DomicilioFormComponent implements OnInit {
 
   domicilio = nuevoDomicilio();
 
+  private readonly cdr = inject(ChangeDetectorRef);
+
   ngOnInit(): void {
     const valores = this.inicial();
     if (valores) this.cargar(valores);
@@ -61,6 +70,13 @@ export class DomicilioFormComponent implements OnInit {
 
   reiniciar(): void {
     this.domicilio = nuevoDomicilio();
+    this.cdr.markForCheck();
+  }
+
+  /** Vuelca un borrador recuperado tal como se capturó (P17). */
+  restaurar(valores: Partial<ReturnType<typeof nuevoDomicilio>>): void {
+    this.domicilio = { ...nuevoDomicilio(), ...valores };
+    this.cdr.markForCheck();
   }
 
   /**

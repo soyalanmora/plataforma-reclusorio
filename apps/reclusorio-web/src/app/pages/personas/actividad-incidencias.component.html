@@ -16,6 +16,13 @@
     </button>
   </header>
 
+  <rw-pendientes-aviso
+    formulario="incidencia-expediente"
+    [contexto]="idPersona()"
+    singular="registro de incidencia"
+    plural="registros de incidencia"
+  />
+
   @if (mostrarForm()) {
     <rw-modal-formulario
       titulo="Registrar incidencia"
@@ -31,6 +38,11 @@
         class="grid gap-4 md:grid-cols-2"
         (ngSubmit)="crear(formularioIncidencia, $event)"
       >
+        <rw-aviso-borrador
+          class="col-span-full"
+          [fecha]="borrador.recuperado()"
+          (empezarDeCero)="empezarDeCero()"
+        />
         <p class="text-xs text-slate-500 md:col-span-2">
           La persona de este expediente quedará asociada automáticamente a la incidencia; autoridades de apoyo, elementos y archivos pueden capturarse aquí mismo.
         </p>

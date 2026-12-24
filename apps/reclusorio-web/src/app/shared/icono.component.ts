@@ -14,9 +14,11 @@ import {
   LucideCircleCheck,
   LucideCircleUserRound,
   LucideClock3,
+  LucideCloudUpload,
   LucideDownload,
   LucideDynamicIcon,
   LucideEye,
+  LucideFilePenLine,
   LucideFileText,
   LucideGrid2x2,
   LucideInfo,
@@ -47,6 +49,7 @@ import {
   LucideVolume2,
   LucideVolumeX,
   LucideX,
+  LucideWifiOff,
   type LucideIcon,
 } from '@lucide/angular';
 
@@ -97,6 +100,9 @@ const ICONOS = {
   silencio: LucideVolumeX,
   cargando: LucideLoaderCircle,
   flecha_derecha: LucideArrowRight,
+  sin_conexion: LucideWifiOff,
+  pendientes_envio: LucideCloudUpload,
+  borrador: LucideFilePenLine,
 } as const satisfies Record<string, LucideIcon>;
 
 export type NombreIcono = keyof typeof ICONOS;

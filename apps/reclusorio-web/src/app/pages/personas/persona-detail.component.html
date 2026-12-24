@@ -82,6 +82,7 @@
                   idFormulario="formulario-edicion-persona"
                   [mostrarAcciones]="false"
                   (guardada)="alEditar($event)"
+                  (encolada)="editando.set(false)"
                 />
               </div>
               <div modal-acciones class="modal-footer-actions">
@@ -162,6 +163,10 @@
                   class="space-y-5"
                   (ngSubmit)="guardarDomicilio(formDomicilio, formularioDomicilio, $event)"
                 >
+                  <rw-aviso-borrador
+                    [fecha]="borradorDomicilio.recuperado()"
+                    (empezarDeCero)="empezarDeCeroDomicilio()"
+                  />
                   <rw-domicilio-form #formDomicilio [inicial]="domicilioEnEdicion()" />
                 </form>
                 <div modal-acciones class="modal-footer-actions">
@@ -260,22 +265,23 @@
           </div>
         }
         @case ('ingresos') {
-          <rw-actividad-ingresos [idPersona]="idPersona()" />
+          <rw-actividad-ingresos [idPersona]="idPersona()" [nombrePersona]="nombre()" />
         }
         @case ('movimientos') {
-          <rw-actividad-movimientos [idPersona]="idPersona()" />
+          <rw-actividad-movimientos [idPersona]="idPersona()" [nombrePersona]="nombre()" />
         }
         @case ('audiencias') {
-          <rw-actividad-audiencias [idPersona]="idPersona()" />
+          <rw-actividad-audiencias [idPersona]="idPersona()" [nombrePersona]="nombre()" />
         }
         @case ('traslados') {
           <rw-actividad-traslados
             [idPersona]="idPersona()"
+            [nombrePersona]="nombre()"
             [idCentroActual]="persona()!.idCentroActual ?? null"
           />
         }
         @case ('incidencias') {
-          <rw-actividad-incidencias [idPersona]="idPersona()" />
+          <rw-actividad-incidencias [idPersona]="idPersona()" [nombrePersona]="nombre()" />
         }
         @case ('archivos') {
           <rw-biblioteca-archivos [idPersona]="idPersona()" />

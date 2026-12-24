@@ -9,6 +9,7 @@ import { NotificacionesService } from '../core/notificaciones.service';
 import { ToastService } from '../core/toast.service';
 import { CATALOGOS_ADMINISTRABLES, CATALOGOS_FIJOS } from '../core/catalogos.service';
 import { CampanaComponent } from './campana.component';
+import { EstadoEnvioComponent } from './estado-envio.component';
 import { IconoComponent, NombreIcono } from '../shared/icono.component';
 
 interface ItemMenu {
@@ -37,7 +38,14 @@ const MENU: ItemMenu[] = [
 @Component({
   selector: 'rw-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, CampanaComponent, IconoComponent],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    CampanaComponent,
+    EstadoEnvioComponent,
+    IconoComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.component.html',
 })

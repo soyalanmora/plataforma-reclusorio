@@ -16,6 +16,13 @@
     </button>
   </header>
 
+  <rw-pendientes-aviso
+    formulario="ingreso"
+    [contexto]="idPersona()"
+    singular="registro de ingreso / libertad"
+    plural="registros de ingreso / libertad"
+  />
+
   @if (mostrarForm()) {
     <rw-modal-formulario
       titulo="Registrar ingreso o libertad"
@@ -31,6 +38,11 @@
         class="grid gap-4 md:grid-cols-3"
         (ngSubmit)="crear(formularioIngreso, $event)"
       >
+        <rw-aviso-borrador
+          class="col-span-full"
+          [fecha]="borrador.recuperado()"
+          (empezarDeCero)="empezarDeCero()"
+        />
         <div>
           <label class="campo-etiqueta obligatorio" for="ieTipo">Tipo</label>
           <rw-select-buscable

@@ -44,6 +44,12 @@ sobre una plataforma base reutilizable; el dominio vive en `apps/reclusorio-serv
   cada minuto y difunde «Audiencia próxima» a todos los usuarios; un admin lo
   ajusta en `/alertas` (1 a 3 avisos, por defecto 1 día antes). El reporte de
   actividades se exporta a Excel (`/reportes/actividades/excel`, sin IDs).
+- **Sin conexión (P17, 23/12/2026)**: borradores automáticos y cola de envíos
+  pendientes en el navegador (IndexedDB, `core/sin-conexion/`), sin tablas
+  nuevas. Formularios de persona, domicilio, actividades e incidencias; se
+  envían solos al volver la red, solo con el mismo usuario. Las altas del
+  dominio aceptan `Idempotency-Key` (`@AltaIdempotente()`, 7 días) para que un
+  reintento no duplique. Los archivos no se guardan sin conexión.
 - **Pendientes P1–P7** (decisiones del equipo, ver PLAN): listados faltantes de
   3 catálogos, valores ENUM Gender/MaritalStatus, baja de personas, políticas
   de archivos y contraseñas. P5 (bitácora de dominio) APROBADA 25/09/2026.

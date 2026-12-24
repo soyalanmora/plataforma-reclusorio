@@ -17,4 +17,9 @@ export class PersonaNuevaComponent {
   alGuardar(persona: Persona): void {
     void this.router.navigate(['/personas', persona.idPersona]);
   }
+
+  /** Sin conexión: el alta espera en la cola; se vuelve al padrón. */
+  alEncolar(): void {
+    void this.router.navigate(['/personas']);
+  }
 }

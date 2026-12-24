@@ -1,10 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  effect,
   inject,
   input,
   OnInit,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -33,6 +35,11 @@ import { mensajeDe } from '../../core/problem';
 import { RevisionRegistroComponent } from '../../shared/revision-registro.component';
 import { ModalFormulario } from '../../shared/modal-formulario/modal-formulario';
 import { IconoComponent } from '../../shared/icono.component';
+import { AvisoBorradorComponent } from '../../shared/aviso-borrador.component';
+import { PendientesAvisoComponent } from '../../shared/pendientes-aviso.component';
+import { autoguardado } from '../../core/sin-conexion/autoguardado';
+import { PendientesService } from '../../core/sin-conexion/pendientes.service';
+import { avisarResultado, idCreado } from '../../core/sin-conexion/avisos';
 import { ResumenPipe } from '../../shared/resumen.pipe';
 import {
   fechaParaApi,
@@ -64,8 +71,10 @@ import {
     ElementoCardComponent,
     RevisionRegistroComponent,
     ModalFormulario,
-    IconoComponent,
     ResumenPipe,
+    IconoComponent,
+    AvisoBorradorComponent,
+    PendientesAvisoComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './actividad-incidencias.component.html',
@@ -77,8 +86,11 @@ export class ActividadIncidenciasComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly catalogos = inject(CatalogosService);
   private readonly toast = inject(ToastService);
+  private readonly pendientes = inject(PendientesService);
 
   readonly idPersona = input.required<string>();
+  /** Para la descripción del borrador / envío pendiente (P17). */
+  readonly nombrePersona = input('');
 
   readonly registros = signal<Incidencia[]>([]);
   readonly cargando = signal(false);
@@ -124,9 +136,56 @@ export class ActividadIncidenciasComponent implements OnInit {
     narrativa: '',
   };
 
+  /** Lo capturado se guarda solo en el equipo; si se va el internet no se pierde (P17). */
+  readonly borrador = autoguardado({
+    formulario: 'incidencia-expediente',
+    contexto: () => this.idPersona(),
+    activo: () => this.mostrarForm(),
+    capturar: () => ({
+      forma: this.forma,
+      elementos: this.elementosCaptura(),
+      autoridades: this.autoridadesCaptura(),
+    }),
+    aplicar: (datos: {
+      forma: Record<string, string>;
+      elementos?: { elemento: Elemento; primerRespondiente: boolean }[];
+      autoridades?: ValorCatalogo[];
+    }) => {
+      this.forma = { ...this.forma, ...datos.forma };
+      this.elementosCaptura.set(datos.elementos ?? []);
+      this.autoridadesCaptura.set(datos.autoridades ?? []);
+    },
+    descripcion: () => this.descripcionEnvio(),
+    abrir: () => this.alternarForm(),
+    ruta: () => `/personas/${this.idPersona()}?pestana=incidencias`,
+  });
+
+  constructor() {
+    // Un registro capturado sin conexión ya subió: se refresca la lista.
+    effect(() => {
+      const envio = this.pendientes.ultimoEnvio();
+      if (
+        envio?.formulario === 'incidencia-expediente' &&
+        envio.contexto === untracked(this.idPersona)
+      ) {
+        void this.cargar();
+      }
+    });
+  }
+
+  private descripcionEnvio(): string {
+    return `Incidencia · ${this.nombrePersona() || 'expediente'}`;
+  }
+
   ngOnInit(): void {
     void this.cargarCatalogos();
     void this.cargar();
+    // Al volver al expediente con una captura a medias, se reabre tal cual.
+    void this.borrador.abrirSiHay();
+  }
+
+  empezarDeCero(): void {
+    void this.borrador.descartar(() => this.limpiarCaptura());
   }
 
   nombre(mapa: Map<string, string>, id: string): string {
@@ -147,10 +206,16 @@ export class ActividadIncidenciasComponent implements OnInit {
     if (nuevo) void this.cargarDetalle(nuevo);
   }
 
-  /** Abre/cierra la captura descartando lo tecleado en un intento previo. */
+  /**
+   * Abre/cierra la captura. Cerrar no borra el borrador (el modal también se
+   * cierra con Esc o un clic fuera): al reabrir se recupera lo capturado.
+   */
   alternarForm(): void {
-    this.mostrarForm.set(!this.mostrarForm());
+    const abrir = !this.mostrarForm();
+    if (!abrir) this.borrador.revisar(); // lo último tecleado, antes de limpiar
+    this.mostrarForm.set(abrir);
     this.limpiarCaptura();
+    if (abrir) void this.borrador.iniciar();
   }
 
   /** Deja el formulario en blanco para la siguiente captura. */
@@ -187,22 +252,6 @@ export class ActividadIncidenciasComponent implements OnInit {
     this.autoridadesCaptura.update((lista) => lista.filter((a) => a.id !== id));
   }
 
-  /** Asocia las autoridades elegidas; un fallo no revierte la captura. */
-  private async asociarAutoridadesCaptura(idIncidencia: string): Promise<void> {
-    for (const a of this.autoridadesCaptura()) {
-      try {
-        await this.api.post(`/api/v1/incidencias/${idIncidencia}/autoridades`, {
-          idAutoridad: a.id,
-        });
-      } catch (err) {
-        this.toast.error(
-          `La incidencia se guardó, pero la autoridad "${a.nombre}" no se pudo asociar: ${mensajeDe(err)}`,
-        );
-      }
-    }
-    this.autoridadesCaptura.set([]);
-  }
-
   agregarElementoCaptura(elemento: Elemento): void {
     if (this.elementosCaptura().some((e) => e.elemento.idElemento === elemento.idElemento)) {
       this.toast.error('Ese elemento ya está en la lista de la captura.');
@@ -221,23 +270,6 @@ export class ActividadIncidenciasComponent implements OnInit {
     );
   }
 
-  /** Asocia lo elegido a la incidencia recién creada; un fallo no revierte la captura. */
-  private async asociarElementosCaptura(idIncidencia: string): Promise<void> {
-    for (const { elemento, primerRespondiente } of this.elementosCaptura()) {
-      try {
-        await this.api.post(`/api/v1/incidencias/${idIncidencia}/elementos`, {
-          idElemento: elemento.idElemento,
-          primerRespondiente: primerRespondiente || undefined,
-        });
-      } catch (err) {
-        this.toast.error(
-          `La incidencia se guardó, pero "${nombreElemento(elemento)}" no se pudo asociar: ${mensajeDe(err)}`,
-        );
-      }
-    }
-    this.elementosCaptura.set([]);
-  }
-
   /**
    * RF-INC-001/003: crea la incidencia y asocia de inmediato a la persona del
    * expediente (para que aparezca en este tab) y a los elementos elegidos.
@@ -252,26 +284,58 @@ export class ActividadIncidenciasComponent implements OnInit {
     this.guardando.set(true);
     this.errorForm.set(null);
     try {
-      const incidencia = await this.api.post<Incidencia>('/api/v1/incidencias', {
-        ...this.forma,
-        fecha: fechaParaApi(this.forma['fecha']),
+      // Sin conexión (o si se cae a la mitad) queda en la cola y se envía sola (P17).
+      const resultado = await this.pendientes.enviar({
+        formulario: 'incidencia-expediente',
+        contexto: this.idPersona(),
+        descripcion: this.descripcionEnvio(),
+        ruta: `/personas/${this.idPersona()}?pestana=incidencias`,
+        datos: this.borrador.capturar(),
+        pasos: [
+          {
+            metodo: 'POST',
+            url: '/api/v1/incidencias',
+            cuerpo: { ...this.forma, fecha: fechaParaApi(this.forma['fecha']) },
+          },
+          {
+            metodo: 'POST',
+            url: '/api/v1/incidencias/{{0.idIncidencia}}/personas',
+            cuerpo: { idPersona: this.idPersona() },
+            opcional: true,
+            etiqueta: 'la persona del expediente (asóciala desde el módulo Incidencias)',
+          },
+          ...this.elementosCaptura().map(({ elemento, primerRespondiente }) => ({
+            metodo: 'POST' as const,
+            url: '/api/v1/incidencias/{{0.idIncidencia}}/elementos',
+            cuerpo: {
+              idElemento: elemento.idElemento,
+              primerRespondiente: primerRespondiente || undefined,
+            },
+            opcional: true,
+            etiqueta: `el elemento «${nombreElemento(elemento)}»`,
+          })),
+          ...this.autoridadesCaptura().map((autoridad) => ({
+            metodo: 'POST' as const,
+            url: '/api/v1/incidencias/{{0.idIncidencia}}/autoridades',
+            cuerpo: { idAutoridad: autoridad.id },
+            opcional: true,
+            etiqueta: `la autoridad «${autoridad.nombre}»`,
+          })),
+        ],
       });
-      try {
-        await this.api.post(`/api/v1/incidencias/${incidencia.idIncidencia}/personas`, {
-          idPersona: this.idPersona(),
-        });
-      } catch (err) {
-        this.toast.error(
-          `La incidencia se guardó, pero no se pudo asociar a la persona (asóciala desde el módulo Incidencias): ${mensajeDe(err)}`,
-        );
-      }
-      await this.asociarElementosCaptura(incidencia.idIncidencia);
-      await this.asociarAutoridadesCaptura(incidencia.idIncidencia);
-      await this.archivosCaptura()?.subirA('idIncidencia', incidencia.idIncidencia);
-      this.toast.ok('Incidencia registrada.');
+      const idIncidencia = idCreado(resultado, 'idIncidencia');
+      if (idIncidencia) await this.archivosCaptura()?.subirA('idIncidencia', idIncidencia);
+      avisarResultado(
+        this.toast,
+        resultado,
+        'la incidencia',
+        'Incidencia registrada.',
+        this.archivosCaptura()?.seleccionados().length ?? 0,
+      );
+      await this.borrador.terminar();
       this.mostrarForm.set(false);
       this.limpiarCaptura();
-      await this.cargar();
+      if (resultado.enviado) await this.cargar();
     } catch (err) {
       this.toast.error(presentarErrorFormulario(formulario, evento, err));
     } finally {

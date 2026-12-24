@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/comm
 import { inject } from '@angular/core';
 import { catchError, from, switchMap, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
+import { esErrorDeRed } from './sin-conexion/conexion.service';
 
 function conBearer(req: HttpRequest<unknown>, token: string): HttpRequest<unknown> {
   return req.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
@@ -32,9 +33,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => err);
       }
 
-      // Si el endpoint de refresco falló, la sesión ya no es recuperable -> logout inmediato a login
+      // Si el endpoint de refresco falló, la sesión ya no es recuperable -> logout inmediato a login.
+      // Sin conexión no se sabe: la sesión sigue y se reintenta al volver la red (P17).
       if (esRefresh) {
-        auth.forzarLogout('Tu sesión expiró o fue cerrada. Inicia sesión nuevamente.');
+        if (!esErrorDeRed(err)) {
+          auth.forzarLogout('Tu sesión expiró o fue cerrada. Inicia sesión nuevamente.');
+        }
         return throwError(() => err);
       }
 
@@ -50,9 +54,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
         // Intentar renovar el token
         return from(
-          auth.refrescar().catch((refreshErr) => {
-            // Si el refresh falla, la sesión murió
-            auth.forzarLogout('Tu sesión expiró. Inicia sesión nuevamente.');
+          auth.refrescar().catch((refreshErr: unknown) => {
+            // Si el refresh falla, la sesión murió (salvo que sea la red: se reintenta).
+            if (!esErrorDeRed(refreshErr)) {
+              auth.forzarLogout('Tu sesión expiró. Inicia sesión nuevamente.');
+            }
             throw refreshErr;
           }),
         ).pipe(

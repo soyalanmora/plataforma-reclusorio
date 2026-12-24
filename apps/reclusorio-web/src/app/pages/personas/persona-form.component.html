@@ -4,6 +4,8 @@
   class="space-y-8"
   (ngSubmit)="guardar(formularioPersona, $event)"
 >
+  <rw-aviso-borrador [fecha]="borrador.recuperado()" (empezarDeCero)="empezarDeCero()" />
+
   <!-- ===== 01 · Identificación ===== -->
   <section>
     <header class="mb-4 flex items-center gap-3">

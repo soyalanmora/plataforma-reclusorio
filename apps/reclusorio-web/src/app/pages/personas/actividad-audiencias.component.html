@@ -16,6 +16,13 @@
     </button>
   </header>
 
+  <rw-pendientes-aviso
+    formulario="audiencia"
+    [contexto]="idPersona()"
+    singular="registro de audiencia"
+    plural="registros de audiencia"
+  />
+
   @if (mostrarForm()) {
     <rw-modal-formulario
       titulo="Registrar audiencia"
@@ -31,6 +38,11 @@
         class="grid gap-4 md:grid-cols-3"
         (ngSubmit)="crear(formularioAudiencia, $event)"
       >
+        <rw-aviso-borrador
+          class="col-span-full"
+          [fecha]="borrador.recuperado()"
+          (empezarDeCero)="empezarDeCero()"
+        />
         <div>
           <label class="campo-etiqueta obligatorio" for="audFecha">Fecha y hora</label>
           <rw-selector-fecha
